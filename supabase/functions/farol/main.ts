@@ -490,7 +490,30 @@ async function portalRoboStatus(token: unknown) {
   return { ultimo: ult, versao: l[0]?.versao || '', maquina: l[0]?.maquina || '', horasSemRodar: ult ? Math.round((Date.now() - new Date(ult).getTime()) / 3600e3) : null,
     clientes: rodada.length, erros: rodada.filter((r: any) => r.situacao === 'ERRO').length,
     doisFatores: rodada.some((r: any) => /2 fatores/i.test(r.mensagem || '')),
-    itens: rodada.map((r: any) => ({ contabilidade: r.contabilidade, cliente: r.cliente, situacao: r.situacao, mensagem: r.mensagem, em: r.ultimo_contato })) };
+    itens: rodada.map((r: any) => ({ contabilidade: r.contabilidade, cliente: r.cliente, situacao: r.situacao, mensagem: r.mensagem, em: r.ultimo_contato })),
+    ignorados: ((await db.from('robo_ignorados').select('contabilidade, cliente, subpasta, obs, por, em').order('cliente')).data || []) };
+}
+// marca/desmarca um cliente para o Robô do Avante pular (só CPUSIS)
+async function portalRoboIgnorar(token: unknown, contab: unknown, cliente: unknown, subpasta: unknown, ignorar: unknown, obs: unknown) {
+  const s = await sessao(token); soCpusis(s);
+  const chave = { contab_n: normal(contab), cliente_n: normal(cliente), subpasta_n: normal(subpasta) };
+  if (!chave.contab_n || !chave.cliente_n) throw new Error('Cliente inválido.');
+  const nome = String(cliente) + (subpasta ? ' / ' + String(subpasta) : '') + ' (' + String(contab) + ')';
+  if (ignorar) {
+    erroDb((await db.from('robo_ignorados').upsert({ ...chave, contabilidade: String(contab), cliente: String(cliente), subpasta: String(subpasta || ''), obs: String(obs || '').slice(0, 300) || null, por: s.login, em: new Date().toISOString() }, { onConflict: 'contab_n,cliente_n,subpasta_n' })).error);
+    await logAcesso(s.login, 'robo-ignorar', nome);
+  } else {
+    erroDb((await db.from('robo_ignorados').delete().match(chave)).error);
+    await logAcesso(s.login, 'robo-reativar', nome);
+  }
+  return { ok: true };
+}
+// o robô pergunta, com a senha do receptor, quais clientes pular
+async function roboConfig(req: any) {
+  if (!SENHA || !iguais(String(req.senha || ''), SENHA)) return { ok: false, erro: 'Senha inválida.' };
+  const { data, error } = await db.from('robo_ignorados').select('contab_n, cliente_n, subpasta_n');
+  erroDb(error);
+  return { ok: true, ignorados: data || [] };
 }
 async function portalSessoes(token: unknown, login: unknown) {
   const s = await sessao(token);
@@ -596,7 +619,7 @@ async function portalAdmin(token: unknown) {   // estrutura e regimes vêm do re
 const NATIVAS: Record<string, (...a: any[]) => Promise<unknown>> = {
   portalAparencia, portalDados, portalResumo, portalIndicadores, portalIndicadoresLote, portalSair, portalEu, portalTrocarSenha, portalNcmBase,
   portalUsuarios, portalSalvarUsuario, portalExcluirUsuario, portalSessoes, portalDerrubarSessoes, portalAuditoria, portalAdmin,
-  ...FIN_FUNCOES, portalFinLoginEmpresa, ...COFRE, portalRoboStatus, portalPendConcluir, portalPendReabrir,
+  ...FIN_FUNCOES, portalFinLoginEmpresa, ...COFRE, portalRoboStatus, portalRoboIgnorar, portalPendConcluir, portalPendReabrir,
 };
 const REPASSE = new Set(['portalArquivo', 'portalParte', 'portalCriarContabilidade', 'portalCriarCliente', 'portalSalvarRegime', 'portalServidores', 'portalSalvarServidor', 'portalUnificar', 'portalComando']);
 
@@ -709,6 +732,7 @@ Deno.serve(async (r) => {
   try {
     if (req.acao === 'portal') return json(await CTX.run(ctx, () => portal(req)));
     if (req.acao === 'sync') return json(await sync(req));
+    if (req.acao === 'robo') return json(await roboConfig(req));
     if (req.acao === 'whatsapp') return json(await FIN.whatsapp(req));
     return json({ ok: false, erro: 'Ação desconhecida.' }, 400);
   } catch (e) {

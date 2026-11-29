@@ -14,7 +14,7 @@
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
 const { chromium } = require('playwright-core');
 
-const VERSAO = '1.1.0';
+const VERSAO = '1.2.0';
 const BASE = __dirname;
 const SITE = process.env.FAROL_TESTE_SITE || 'https://www.avanteweb.com.br/sistema';   // FAROL_TESTE_SITE só para teste com Avante simulado
 const PAINEL = SITE + '/pages/privado/indexParceiroPrincipal';
@@ -55,6 +55,16 @@ async function receptor(obj) {
   const t = await r.text(); let j; try { j = JSON.parse(t); } catch (e) { throw new Error('receptor respondeu ' + r.status + ': ' + t.slice(0, 120)); }
   if (j.ok === false) throw new Error('receptor: ' + (j.erro || 'erro'));
   return j;
+}
+// clientes marcados no portal (Central / tela do cliente) para o robô pular. Se o portal não responder, segue com todos.
+const FAROL = CFG.farolUrl || 'https://cidvuirvojpsmukfxpll.supabase.co/functions/v1/farol';
+const normal = (t) => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toUpperCase();
+async function ignoradosNoPortal() {
+  try {
+    const r = await fetch(FAROL, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ acao: 'robo', senha: CFG.senha }) });
+    const j = await r.json(); if (!j.ok) throw new Error(j.erro || 'erro');
+    return new Set((j.ignorados || []).map((x) => x.contab_n + '|' + x.cliente_n + '|' + (x.subpasta_n || '')));
+  } catch (e) { log('(não consegui ler os clientes desconsiderados no portal: ' + e.message + ' - sigo com todos)'); return new Set(); }
 }
 async function enviar(emp, mes, arquivo, nome, destino, tipo) {
   const buf = fs.readFileSync(arquivo), [a, m] = mes.split('-').map(Number);
@@ -249,7 +259,9 @@ async function processarCliente(page, emp, meses, estado, visivel) {
     } else {
       const meses = mesesAlvo(), estado = fs.existsSync(ARQ_ESTADO) ? JSON.parse(fs.readFileSync(ARQ_ESTADO, 'utf8')) : {};
       log('Meses: ' + meses.join(', '));
+      const ign = await ignoradosNoPortal();
       for (const emp of (CFG.empresas || []).filter((e) => e.ativo !== false)) {
+        if (ign.has(normal(emp.contabilidade) + '|' + normal(emp.cliente) + '|' + normal(emp.subpasta))) { log('== ' + emp.cliente + ' - desconsiderado no portal, pulando'); continue; }
         try {
           const r = await processarCliente(page, emp, meses, estado, visivel);
           if (r.erros) codigo = 1;

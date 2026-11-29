@@ -1,6 +1,6 @@
 {
   "receptor": "1.22",
-  "portal": "1.36",
+  "portal": "1.37",
   "agente": "2.7",
   "receptorMinimoAgente": "1.8.1",
   "agentePiloto": {
@@ -9,5 +9,5 @@
       "DESKTOP-TOUC79I"
     ]
   },
-  "robo": "1.1.0"
+  "robo": "1.2.0"
 }

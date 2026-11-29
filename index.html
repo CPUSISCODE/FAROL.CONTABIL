@@ -1907,7 +1907,7 @@ function telaCliente() {
     '<div class="acoes"><label class="sub" for="fMes">Mês&nbsp;<select id="fMes">' + u.meses.map(function (m) { return '<option value="' + m + '"' + (m === ATUAL.mes ? ' selected' : '') + '>' + nomeMes(m) + '</option>'; }).join('') + '</select></label>' +
     (USA_BANCO && mod('reuniao') && !DADOS.empresa ? '<button class="btn sec" id="bReuniao" type="button" title="Tela de apresentação para reunião com o cliente (TV, tablet ou notebook)">Modo Reunião</button>' : '') +
     '<button class="btn sec" id="bImprimir" type="button" title="Imprime a aba aberta ou salva em PDF, com a logo da CPUSIS">Imprimir / PDF</button>' +
-    (mod('xml') ? '<button class="btn" id="bZip" type="button">Baixar XML do mês (ZIP)</button>' : '') + '<div class="barra hidden" id="barra"><i></i></div><span class="sub" id="zipInfo"></span></div></div>' +
+    (mod('xml') ? '<button class="btn" id="bZip" type="button">Baixar XML do mês (ZIP)</button>' : '') + '<span id="roboCli"></span><div class="barra hidden" id="barra"><i></i></div><span class="sub" id="zipInfo"></span></div></div>' +
     '<div class="kpis">' +
       kpi('NF-e emitidas', 'R$ ' + brl(nfe.valor), int(nfe.qtd) + ' notas · ' + int(nfe.canceladas) + ' canceladas') +
       kpi('NFC-e', 'R$ ' + brl(nfce.valor), int(nfce.qtd) + ' cupons · ' + int(nfce.canceladas) + ' cancelados') +
@@ -1925,6 +1925,7 @@ function telaCliente() {
   $('fMes').addEventListener('change', function () { abrir(u, this.value); });
   if ($('bZip')) $('bZip').addEventListener('click', baixarZip);
   desenharPendCli();
+  if (typeof roboCliente === 'function') roboCliente();
   if (!abasVisiveis().some(function (a) { return a.id === ATUAL.aba; })) ATUAL.aba = (abasVisiveis()[0] || {}).id;
   document.querySelectorAll('.abas .tab').forEach(function (x) { x.setAttribute('aria-selected', x.dataset.a === ATUAL.aba); });
   document.querySelector('.abas').addEventListener('click', function (ev) { var b = ev.target.closest('.tab'); if (!b) return; ATUAL.aba = b.dataset.a; document.querySelectorAll('.tab').forEach(function (x) { x.setAttribute('aria-selected', x === b); }); desenharAba(); });
@@ -3084,7 +3085,7 @@ function guiaAuto() {
   }
 
   /* ---------------- calculadoras (SN e LP) ---------------- */
-  window.VERSAO_PORTAL = '1.36';
+  window.VERSAO_PORTAL = '1.37';
   window.BASE_CALC = /(^|\.)github\.io$|^farol\.test$/.test(location.hostname) ? 'calc/' : 'https://cpusiscode.github.io/FAROL.CONTABIL/calc/';
   var CALC_SEL = null;
   function quadro(regime, id) {
@@ -4190,8 +4191,31 @@ window.avisoRobo = function () {
     $('cKpis').insertAdjacentHTML('beforebegin', '<div class="card" id="roboCentral" style="border-left:4px solid ' + (cor === 'ok' ? '#1a7f4b' : 'var(--' + cor + ')') + '">' +
       '<div style="display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap"><span><b>Robô do Avante:</b> ' + titulo + '</span>' +
       '<span class="sub">última rodada ' + quando + ' · ' + esc(String(r.versao).replace('robo-avante-', 'versão ')) + '</span></div>' +
+      ((r.ignorados || []).length ? '<details style="margin-top:6px"><summary class="sub">' + r.ignorados.length + ' cliente(s) desconsiderado(s) pelo robô</summary><ul class="sub" style="margin:6px 0 0 18px">' + r.ignorados.map(function (x) { return '<li><b>' + esc(x.cliente) + (x.subpasta ? ' / ' + esc(x.subpasta) : '') + '</b> (' + esc(x.contabilidade) + ') · por ' + esc(x.por) + ' em ' + new Date(x.em).toLocaleDateString('pt-BR') + '</li>'; }).join('') + '</ul><p class="nota">Para voltar a sincronizar, abra o cliente e use o botão do robô.</p></details>' : '') +
       (erros.length ? '<details style="margin-top:6px"><summary class="sub">ver erros</summary><ul class="sub" style="margin:6px 0 0 18px">' + erros.slice(0, 20).map(function (x) { return '<li><b>' + esc(x.cliente) + '</b>: ' + esc(x.mensagem || '') + '</li>'; }).join('') + '</ul></details>' : '') + '</div>');
   }).catch(function () {});
+};
+</script>
+<script>
+// ================================================================ ROBÔ DO AVANTE: desconsiderar cliente (só CPUSIS)
+var ROBO_ST = null;
+function roboRecarregar() { ROBO_ST = null; return chamar('portalRoboStatus', TOKEN).then(function (r) { ROBO_ST = r; return r; }); }
+function roboChave(c, cl, sp) { return [c, cl, sp || ''].map(function (x) { return norm(String(x || '')).replace(/\s+/g, ' ').trim(); }).join('|'); }
+function roboIgnorado(c, cl, sp) { var k = roboChave(c, cl, sp); return (ROBO_ST && ROBO_ST.ignorados || []).some(function (x) { return roboChave(x.contabilidade, x.cliente, x.subpasta) === k; }); }
+window.roboCliente = function () {
+  var box = $('roboCli'); if (!box || !ATUAL || !ATUAL.u || !DADOS || !(DADOS.perfil === 'admin' || DADOS.perfil === 'cpusis')) return;
+  var u = ATUAL.u;
+  var pinta = function () {
+    var ign = roboIgnorado(u.contabilidade, u.cliente, u.subpasta);
+    box.innerHTML = '<button class="btn sec" type="button" id="bRobo" title="Só vale para o robô que baixa os XML e relatórios do Avante Web">' + (ign ? '🤖 Robô do Avante: desconsiderado · voltar a sincronizar' : '🤖 Robô do Avante: sincronizando · desconsiderar') + '</button>';
+    $('bRobo').onclick = function () {
+      var b = this; b.disabled = true;
+      chamar('portalRoboIgnorar', TOKEN, u.contabilidade, u.cliente, u.subpasta || '', !ign, '')
+        .then(roboRecarregar).then(pinta)
+        .catch(function (e) { b.disabled = false; alert(e.message); });
+    };
+  };
+  (ROBO_ST ? Promise.resolve(ROBO_ST) : roboRecarregar()).then(pinta).catch(function () {});
 };
 </script>
 <script>if (typeof USA_BANCO !== 'undefined' && !USA_BANCO) document.body.insertAdjacentHTML('beforeend', '<div style="position:fixed;left:12px;bottom:12px;z-index:50;background:#8a5a00;color:#fff;font:600 12px/1 system-ui,sans-serif;padding:7px 10px;border-radius:8px;opacity:.9">Caminho antigo (reserva)</div>');</script>

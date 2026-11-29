@@ -65,6 +65,7 @@ registro de acessos com IP; CSP no portal publicado (`ferramentas/publicar_porta
 
 - O processador que roda dentro do robô (C:\FarolRobo\processador\lcxml.ps1, agente 2.7+) confere `versao.json` → `robo` no GitHub a cada rodada de manuais (04:30 e 12:30). Se houver versão nova, baixa `robo-avante/robo.js` e `rodar.ps1`, confere a versão e a sintaxe (node --check / parser do PowerShell) e só então troca, guardando a anterior em `.anterior`. Não mexe em config.json, segredo.bin nem estado.json, e não troca nada com o robô rodando.
 - Para publicar uma versão nova do robô: alterar `VERSAO` em robo.js e `robo` em versao.json.
+- **Desconsiderar cliente no robô** (robô 1.2.0+): na tela do cliente, a equipe CPUSIS usa o botão "🤖 Robô do Avante" para o robô pular aquele cliente (tabela `robo_ignorados`). O robô consulta a lista no início de cada rodada (`acao: 'robo'`, com a senha do receptor); se o portal não responder, segue com todos. O cliente continua normal no resto do portal.
 - A Central (só CPUSIS) mostra o card **Robô do Avante**, com a última rodada, quantos clientes, erros e alertas de "2 fatores" e de robô parado há mais de 30 h (`portalRoboStatus`).
 
 ## Cofre CPUSIS (desde 25/11/2026)
