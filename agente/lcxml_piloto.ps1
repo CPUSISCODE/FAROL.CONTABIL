@@ -30,7 +30,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$VERSAO = '2.6'
+$VERSAO = '2.7'
 $BASE = $PSScriptRoot
 if (-not $Config) { $Config = Join-Path $BASE 'config.json' }
 $PASTA_LOG = Join-Path $BASE 'logs'
@@ -839,6 +839,33 @@ function Formatar-Doc([string]$d) {
   return $d
 }
 
+# 2.7: se este processador está dentro da pasta do Robô do Avante (C:\FarolRobo\processador), mantém o robô atualizado.
+# Lê a versão publicada em versao.json ("robo") no GitHub da CPUSIS; baixa robo.js e rodar.ps1, confere a sintaxe com o
+# node do próprio robô e só então troca (guarda a anterior em .anterior). Nunca mexe em config.json, segredo.bin ou estado.
+function Atualizar-Robo {
+  try {
+    $dir = Split-Path $PSScriptRoot -Parent
+    $js = Join-Path $dir 'robo.js'; $node = Join-Path $dir 'node\node.exe'
+    if (-not (Test-Path $js) -or -not (Test-Path $node)) { return }
+    $atual = '0.0'; $m = [regex]::Match([IO.File]::ReadAllText($js), "const VERSAO = '([0-9.]+)'"); if ($m.Success) { $atual = $m.Groups[1].Value }
+    $base = 'https://raw.githubusercontent.com/CPUSISCODE/FAROL.CONTABIL/main/'
+    $v = Invoke-RestMethod -Uri ($base + 'versao.json') -TimeoutSec 30
+    if (-not $v.robo -or ([version]$v.robo -le [version]$atual)) { return }
+    Log ('Robô do Avante: atualizando ' + $atual + ' -> ' + $v.robo)
+    $tmp = Join-Path $env:TEMP ('farol_robo_' + [guid]::NewGuid().ToString('N')); New-Item -ItemType Directory $tmp | Out-Null
+    try {
+      foreach ($a in 'robo.js', 'rodar.ps1') { Invoke-WebRequest -Uri ($base + 'robo-avante/' + $a) -OutFile (Join-Path $tmp $a) -UseBasicParsing -TimeoutSec 60 }
+      $novo = [IO.File]::ReadAllText((Join-Path $tmp 'robo.js'))
+      if ($novo -notmatch ("const VERSAO = '" + [regex]::Escape($v.robo) + "'")) { throw 'versão do arquivo baixado não confere' }
+      & $node --check (Join-Path $tmp 'robo.js') 2>&1 | Out-Null; if ($LASTEXITCODE -ne 0) { throw 'robo.js novo com erro de sintaxe' }
+      $er = $null; [void][System.Management.Automation.Language.Parser]::ParseFile((Join-Path $tmp 'rodar.ps1'), [ref]$null, [ref]$er); if ($er.Count) { throw 'rodar.ps1 novo com erro de sintaxe' }
+      if (Test-Path (Join-Path $dir 'em_execucao.lock')) { Log 'Robô do Avante em execução: atualizo na próxima vez.'; return }
+      foreach ($a in 'robo.js', 'rodar.ps1') { $d = Join-Path $dir $a; if (Test-Path $d) { Copy-Item $d ($d + '.anterior') -Force }; Copy-Item (Join-Path $tmp $a) $d -Force }
+      Log ('Robô do Avante atualizado para ' + $v.robo)
+    } finally { Remove-Item $tmp -Recurse -Force -ErrorAction SilentlyContinue }
+  } catch { Log ('(atualização do robô do Avante falhou: ' + $_.Exception.Message + ')') }
+}
+
 function Processar-Manuais {
   $inicio = Get-Date
   Log 'Buscando no Drive os meses com XML enviados à mão...'
@@ -1412,6 +1439,7 @@ try {
   if ($Agendado) { $esp = Get-Random -Minimum 0 -Maximum 1200; Log "Aguardando $esp s (espalha os envios dos clientes)"; Start-Sleep -Seconds $esp }
 
   if ($Manuais) {
+    Atualizar-Robo
     $codigoSaida = Processar-Manuais
   } else {
   # meses a processar

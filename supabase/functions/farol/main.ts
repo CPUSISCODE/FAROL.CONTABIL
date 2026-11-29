@@ -479,6 +479,19 @@ async function portalExcluirUsuario(token: unknown, login: unknown) {
   await logAcesso(s.login, 'admin_login', 'excluiu ' + l + ' (' + u.perfil + ')');
   return await portalUsuarios(token);
 }
+// situação do Robô do Avante (últimas execuções, pelo que ele registra em envios)
+async function portalRoboStatus(token: unknown) {
+  const s = await sessao(token); soCpusis(s);
+  const { data, error } = await db.from('envios').select('contabilidade, cliente, mes, situacao, mensagem, maquina, versao, ultimo_contato').like('versao', 'robo-avante%').order('ultimo_contato', { ascending: false }).limit(200);
+  erroDb(error);
+  const l = data || [];
+  const ult = l[0]?.ultimo_contato || null;
+  const rodada = ult ? l.filter((r: any) => new Date(ult).getTime() - new Date(r.ultimo_contato).getTime() < 6 * 3600e3) : [];
+  return { ultimo: ult, versao: l[0]?.versao || '', maquina: l[0]?.maquina || '', horasSemRodar: ult ? Math.round((Date.now() - new Date(ult).getTime()) / 3600e3) : null,
+    clientes: rodada.length, erros: rodada.filter((r: any) => r.situacao === 'ERRO').length,
+    doisFatores: rodada.some((r: any) => /2 fatores/i.test(r.mensagem || '')),
+    itens: rodada.map((r: any) => ({ contabilidade: r.contabilidade, cliente: r.cliente, situacao: r.situacao, mensagem: r.mensagem, em: r.ultimo_contato })) };
+}
 async function portalSessoes(token: unknown, login: unknown) {
   const s = await sessao(token);
   const nivel = podeAdministrar(s); if (!nivel) throw new Error('Sem permissão.');
@@ -583,7 +596,7 @@ async function portalAdmin(token: unknown) {   // estrutura e regimes vêm do re
 const NATIVAS: Record<string, (...a: any[]) => Promise<unknown>> = {
   portalAparencia, portalDados, portalResumo, portalIndicadores, portalIndicadoresLote, portalSair, portalEu, portalTrocarSenha, portalNcmBase,
   portalUsuarios, portalSalvarUsuario, portalExcluirUsuario, portalSessoes, portalDerrubarSessoes, portalAuditoria, portalAdmin,
-  ...FIN_FUNCOES, portalFinLoginEmpresa, ...COFRE, portalPendConcluir, portalPendReabrir,
+  ...FIN_FUNCOES, portalFinLoginEmpresa, ...COFRE, portalRoboStatus, portalPendConcluir, portalPendReabrir,
 };
 const REPASSE = new Set(['portalArquivo', 'portalParte', 'portalCriarContabilidade', 'portalCriarCliente', 'portalSalvarRegime', 'portalServidores', 'portalSalvarServidor', 'portalUnificar', 'portalComando']);
 

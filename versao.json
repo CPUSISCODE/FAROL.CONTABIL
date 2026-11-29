@@ -1,12 +1,13 @@
 {
   "receptor": "1.22",
-  "portal": "1.35",
-  "agente": "2.6",
+  "portal": "1.36",
+  "agente": "2.7",
   "receptorMinimoAgente": "1.8.1",
   "agentePiloto": {
-    "versao": "2.6",
+    "versao": "2.7",
     "maquinas": [
       "DESKTOP-TOUC79I"
     ]
-  }
+  },
+  "robo": "1.1.0"
 }

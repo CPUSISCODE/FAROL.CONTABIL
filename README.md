@@ -61,6 +61,12 @@ registro de acessos com IP; CSP no portal publicado (`ferramentas/publicar_porta
 - Ao marcar, o indicador do mês é recalculado na hora, e o semáforo, o painel e a reunião deixam de contar aquela pendência. Se a mesma pendência voltar numa sincronização, ela continua concluída (`aplicarBaixas` no `sync`).
 - A Central tem o quadro **Sem informações de <mês atual>**: clientes sem nenhuma nota do mês no portal, com o motivo (manual, nunca se comunicou, parado há X dias, enviando sem notas). Esses clientes também ficam em atenção no semáforo a partir do dia 3.
 
+## Robô do Avante: atualização automática e situação na Central (29/11/2026)
+
+- O processador que roda dentro do robô (C:\FarolRobo\processador\lcxml.ps1, agente 2.7+) confere `versao.json` → `robo` no GitHub a cada rodada de manuais (04:30 e 12:30). Se houver versão nova, baixa `robo-avante/robo.js` e `rodar.ps1`, confere a versão e a sintaxe (node --check / parser do PowerShell) e só então troca, guardando a anterior em `.anterior`. Não mexe em config.json, segredo.bin nem estado.json, e não troca nada com o robô rodando.
+- Para publicar uma versão nova do robô: alterar `VERSAO` em robo.js e `robo` em versao.json.
+- A Central (só CPUSIS) mostra o card **Robô do Avante**, com a última rodada, quantos clientes, erros e alertas de "2 fatores" e de robô parado há mais de 30 h (`portalRoboStatus`).
+
 ## Cofre CPUSIS (desde 25/11/2026)
 
 Aba **Cofre**, só para perfis Administrador e Equipe CPUSIS (contador, gestor e cliente não veem nem pela API).

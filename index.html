@@ -767,6 +767,7 @@ function telaCentral() {
   var desenhar = function () { desenharCentral(sync, meses); };
   desenhar();
   if (typeof avisoCofre === 'function') avisoCofre();
+  if (typeof avisoRobo === 'function') avisoRobo();
   carregarLote(meses)
     .then(function () { if ($('cSema')) desenhar(); })
     .catch(function (e) { if ($('cPend')) $('cPend').innerHTML = '<p class="erro">' + esc(e.message) + '</p>'; });
@@ -3083,7 +3084,7 @@ function guiaAuto() {
   }
 
   /* ---------------- calculadoras (SN e LP) ---------------- */
-  window.VERSAO_PORTAL = '1.35';
+  window.VERSAO_PORTAL = '1.36';
   window.BASE_CALC = /(^|\.)github\.io$|^farol\.test$/.test(location.hostname) ? 'calc/' : 'https://cpusiscode.github.io/FAROL.CONTABIL/calc/';
   var CALC_SEL = null;
   function quadro(regime, id) {
@@ -4173,6 +4174,25 @@ tr.cf-sel.aberta td{background:rgba(127,127,127,.1)}
     }).catch(function () {});
   };
 })();
+</script>
+<script>
+// ================================================================ ROBÔ DO AVANTE (card na Central, só CPUSIS)
+window.avisoRobo = function () {
+  if (!DADOS || !(DADOS.perfil === 'admin' || DADOS.perfil === 'cpusis')) return;
+  chamar('portalRoboStatus', TOKEN).then(function (r) {
+    if (!$('cKpis') || $('roboCentral') || !r.ultimo) return;
+    var h = r.horasSemRodar, parado = h > 30, cor = (parado || r.doisFatores) ? 'bad' : r.erros ? 'warn' : 'ok';
+    var quando = new Date(r.ultimo).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+    var titulo = r.doisFatores ? 'O Avante pediu o código de 2 fatores: no computador ' + esc(r.maquina) + ', abra "Configurar robô" e digite o código uma vez.'
+      : parado ? 'Parado há ' + h + ' horas: confira se o computador ' + esc(r.maquina) + ' está ligado e com internet.'
+      : r.erros ? r.erros + ' de ' + r.clientes + ' cliente(s) com erro na última rodada.' : 'Última rodada sem erros (' + r.clientes + ' cliente(s)).';
+    var erros = r.itens.filter(function (x) { return x.situacao === 'ERRO'; });
+    $('cKpis').insertAdjacentHTML('beforebegin', '<div class="card" id="roboCentral" style="border-left:4px solid ' + (cor === 'ok' ? '#1a7f4b' : 'var(--' + cor + ')') + '">' +
+      '<div style="display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap"><span><b>Robô do Avante:</b> ' + titulo + '</span>' +
+      '<span class="sub">última rodada ' + quando + ' · ' + esc(String(r.versao).replace('robo-avante-', 'versão ')) + '</span></div>' +
+      (erros.length ? '<details style="margin-top:6px"><summary class="sub">ver erros</summary><ul class="sub" style="margin:6px 0 0 18px">' + erros.slice(0, 20).map(function (x) { return '<li><b>' + esc(x.cliente) + '</b>: ' + esc(x.mensagem || '') + '</li>'; }).join('') + '</ul></details>' : '') + '</div>');
+  }).catch(function () {});
+};
 </script>
 <script>if (typeof USA_BANCO !== 'undefined' && !USA_BANCO) document.body.insertAdjacentHTML('beforeend', '<div style="position:fixed;left:12px;bottom:12px;z-index:50;background:#8a5a00;color:#fff;font:600 12px/1 system-ui,sans-serif;padding:7px 10px;border-radius:8px;opacity:.9">Caminho antigo (reserva)</div>');</script>
 </body>
