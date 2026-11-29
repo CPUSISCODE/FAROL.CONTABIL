@@ -14,7 +14,7 @@
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
 const { chromium } = require('playwright-core');
 
-const VERSAO = '1.2.1';
+const VERSAO = '1.3.0';
 const BASE = __dirname;
 const SITE = process.env.FAROL_TESTE_SITE || 'https://www.avanteweb.com.br/sistema';   // FAROL_TESTE_SITE só para teste com Avante simulado
 const PAINEL = SITE + '/pages/privado/indexParceiroPrincipal';
@@ -114,23 +114,50 @@ async function preencherLogin(page) {
   await ajaxQuieto(page);
   return true;
 }
-// entra no painel; se pedir login, preenche; se pedir o código de 2 fatores, só segue com o navegador visível
+// entra no painel; se pedir login, preenche; se pedir o código de 2 fatores, só segue com o navegador visível.
+// 1.3.0: o Avante às vezes trava ou volta com erro. O robô recarrega e tenta de novo (até 8 vezes, esperando um pouco
+// mais a cada vez). Se ao recarregar já cair na lista de clientes, segue direto. Para não bloquear a conta, envia o
+// login no máximo 3 vezes; nas outras tentativas só recarrega. Código de 2 fatores não é repetido: avisa e para.
+const TENTATIVAS_PAINEL = 8, MAX_LOGINS = 3;
+async function noPainel(page) {
+  if (!page.url().includes('indexParceiroPrincipal')) return false;
+  try { await page.locator('[id="form:listaEmpresas"]').first().waitFor({ state: 'attached', timeout: 15000 }); return true; } catch (e) { return false; }
+}
+async function pedeDoisFatores(page) {
+  const texto = (await page.locator('body').innerText().catch(() => '')).toLowerCase();
+  if (!/c[oó]digo de autentica|2 fatores|dois fatores|verifica[cç][aã]o em duas/.test(texto)) return false;
+  return (await page.locator('input:visible').count()) > 0 && !(await page.locator('input[type="password"]:visible').count());
+}
 async function entrarNoPainel(page, visivel) {
-  await page.goto(PAINEL, { waitUntil: 'domcontentloaded' }); await ajaxQuieto(page);
-  if (page.url().includes('indexParceiroPrincipal')) return;
-  await preencherLogin(page);
-  if (!page.url().includes('indexParceiroPrincipal')) {   // às vezes o login cai na tela inicial do sistema: tenta o painel de novo
-    await page.goto(PAINEL, { waitUntil: 'domcontentloaded' }); await ajaxQuieto(page);
+  let logins = 0, ultimoErro = '';
+  for (let t = 1; t <= TENTATIVAS_PAINEL; t++) {
+    try {
+      if (t > 1) { const esp = Math.min(10 * t, 60); log('Tentativa ' + t + ' de ' + TENTATIVAS_PAINEL + ' de entrar no Avante (aguardando ' + esp + ' s e recarregando)...'); await esperar(esp * 1000); }
+      await page.goto(PAINEL, { waitUntil: 'domcontentloaded', timeout: 60000 }); await ajaxQuieto(page);
+      if (await noPainel(page)) { if (t > 1) log('Entrou no Painel do Parceiro.'); return; }
+      if (await pedeDoisFatores(page)) {
+        if (!visivel) throw Object.assign(new Error('o Avante pediu o código de 2 fatores: rode "Configurar robô" (navegador visível) e digite o código uma vez'), { fatal: true });
+        log('Digite o código de 2 fatores no navegador... (até 5 minutos)');
+        await page.waitForURL(/indexParceiroPrincipal|privado\/index/, { timeout: 300000 });
+        continue;   // recarrega o painel na próxima volta
+      }
+      if (logins < MAX_LOGINS) {
+        const enviou = await preencherLogin(page);
+        if (enviou) logins++;
+        if (await noPainel(page)) return;
+        if (page.url().includes('privado')) {   // às vezes o login cai na tela inicial do sistema: abre o painel
+          await page.goto(PAINEL, { waitUntil: 'domcontentloaded', timeout: 60000 }); await ajaxQuieto(page);
+          if (await noPainel(page)) return;
+        }
+        if (await pedeDoisFatores(page)) { t--; continue; }   // trata o 2 fatores na próxima volta sem gastar tentativa
+      }
+      ultimoErro = 'a página do Avante não abriu o painel (' + page.url() + ')';
+    } catch (e) {
+      if (e.fatal || /login do Avante não configurado/.test(e.message)) throw e;
+      ultimoErro = e.message; log('   (Avante não respondeu direito: ' + e.message.split('\n')[0] + ')');
+    }
   }
-  if (!page.url().includes('indexParceiroPrincipal')) {
-    const pedeCodigo = await page.locator('input[type="password"], input[type="text"], input[type="tel"], input[type="number"]').filter({ visible: true }).count();
-    const texto = (await page.locator('body').innerText().catch(() => '')).toLowerCase();
-    if (!pedeCodigo || !/c[oó]digo|fator|verifica|autentica/.test(texto)) throw new Error('não consegui entrar no Painel do Parceiro (login do Avante recusado ou página mudou: ' + page.url() + ')');
-    if (!visivel) throw new Error('o Avante pediu o código de 2 fatores: rode "Configurar robô" (navegador visível) e digite o código uma vez');
-    log('Digite o código de 2 fatores no navegador... (até 5 minutos)');
-    await page.waitForURL(/indexParceiroPrincipal|privado\/index/, { timeout: 300000 });
-    if (!page.url().includes('indexParceiroPrincipal')) { await page.goto(PAINEL); await ajaxQuieto(page); }
-  }
+  throw new Error('não consegui entrar no Painel do Parceiro depois de ' + TENTATIVAS_PAINEL + ' tentativas (' + ultimoErro + ')' + (logins >= MAX_LOGINS ? ' - confira o e-mail e a senha do Avante no "Configurar robô"' : ''));
 }
 async function listarEmpresas(page) {
   return page.$$eval('[id="form:listaEmpresas"] tbody tr', (trs) => trs.map((tr) => ({

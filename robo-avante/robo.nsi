@@ -1,5 +1,5 @@
 Unicode true
-!define VERSAO "1.2.1"
+!define VERSAO "1.3.0"
 Name "Farol Contábil - Robô do Avante ${VERSAO}"
 Caption "Farol Contábil - Robô do Avante Web (CPUSIS)"
 OutFile "FarolContabil_RoboAvante_v${VERSAO}.exe"
