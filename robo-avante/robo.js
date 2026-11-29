@@ -14,7 +14,7 @@
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
 const { chromium } = require('playwright-core');
 
-const VERSAO = '1.2.0';
+const VERSAO = '1.2.1';
 const BASE = __dirname;
 const SITE = process.env.FAROL_TESTE_SITE || 'https://www.avanteweb.com.br/sistema';   // FAROL_TESTE_SITE só para teste com Avante simulado
 const PAINEL = SITE + '/pages/privado/indexParceiroPrincipal';
@@ -92,18 +92,33 @@ async function abrir(visivel) {
   });
 }
 async function ajaxQuieto(page) { try { await page.waitForLoadState('networkidle', { timeout: 20000 }); } catch (e) { } await esperar(600); }
+// 1.2.1: preenche o login do Avante. A tela do Avante tem outros campos de senha escondidos (troca de senha, 2 fatores)
+// e o campo de e-mail nem sempre é type="email"; por isso procura o formulário que tem a senha VISÍVEL e usa o primeiro
+// campo de texto visível dele. Espera a tela montar (até 20 s) antes de desistir.
+async function preencherLogin(page) {
+  const senha = page.locator('input[type="password"]:visible').first();
+  try { await senha.waitFor({ state: 'visible', timeout: 20000 }); } catch (e) { return false; }   // sem tela de login: já está logado
+  if (page.url().includes('indexParceiroPrincipal')) return false;
+  if (!CFG.usuarioAvante || !SENHA_AVANTE) throw new Error('login do Avante não configurado: rode "Configurar robô" e informe o e-mail e a senha');
+  const form = page.locator('form').filter({ has: page.locator('input[type="password"]:visible') }).first();
+  const escopo = (await form.count()) ? form : page;
+  let email = escopo.locator('input[type="email"]:visible, input[type="text"]:visible, input:not([type]):visible').first();
+  if (!(await email.count())) email = page.locator('input[type="email"]:visible, input[id*="mail" i]:visible, input[name*="mail" i]:visible, input[id*="login" i]:visible, input[id*="usuario" i]:visible').first();
+  if (!(await email.count())) throw new Error('não achei o campo de e-mail na tela de login do Avante');
+  await email.click(); await email.fill(''); await email.pressSequentially(CFG.usuarioAvante, { delay: 25 });
+  await senha.click(); await senha.fill(''); await senha.pressSequentially(SENHA_AVANTE, { delay: 25 });
+  if ((await email.inputValue()) !== CFG.usuarioAvante || !(await senha.inputValue())) throw new Error('a tela de login do Avante não aceitou o preenchimento');
+  const botao = escopo.locator('button:has-text("Entrar"):visible, input[type=submit]:visible, a:has-text("Entrar"):visible').first();
+  log('Preenchendo o login do Avante (' + CFG.usuarioAvante + ')...');
+  if (await botao.count()) await botao.click(); else await senha.press('Enter');
+  await ajaxQuieto(page);
+  return true;
+}
 // entra no painel; se pedir login, preenche; se pedir o código de 2 fatores, só segue com o navegador visível
 async function entrarNoPainel(page, visivel) {
   await page.goto(PAINEL, { waitUntil: 'domcontentloaded' }); await ajaxQuieto(page);
   if (page.url().includes('indexParceiroPrincipal')) return;
-  const email = page.locator('input[type="email"], input[id*="mail" i], input[name*="mail" i]').filter({ visible: true }).first();
-  const senha = page.locator('input[type="password"]').filter({ visible: true }).first();
-  if (await email.count() && await senha.count()) {
-    if (!CFG.usuarioAvante || !SENHA_AVANTE) throw new Error('login do Avante não configurado');
-    await email.fill(CFG.usuarioAvante); await senha.fill(SENHA_AVANTE);
-    await page.locator('button:has-text("Entrar"), input[type=submit][value*="Entrar" i]').first().click();
-    await ajaxQuieto(page);
-  }
+  await preencherLogin(page);
   if (!page.url().includes('indexParceiroPrincipal')) {   // às vezes o login cai na tela inicial do sistema: tenta o painel de novo
     await page.goto(PAINEL, { waitUntil: 'domcontentloaded' }); await ajaxQuieto(page);
   }
