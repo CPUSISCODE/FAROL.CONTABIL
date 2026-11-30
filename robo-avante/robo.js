@@ -14,7 +14,7 @@
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
 const { chromium } = require('playwright-core');
 
-const VERSAO = '1.3.0';
+const VERSAO = '1.3.1';
 const BASE = __dirname;
 const SITE = process.env.FAROL_TESTE_SITE || 'https://www.avanteweb.com.br/sistema';   // FAROL_TESTE_SITE só para teste com Avante simulado
 const PAINEL = SITE + '/pages/privado/indexParceiroPrincipal';

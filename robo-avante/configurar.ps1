@@ -7,7 +7,7 @@ $ErrorActionPreference = 'Stop'
 $BASE = $PSScriptRoot
 $SO_FUNCOES_ROBO = [bool]$SoFuncoes
 . (Join-Path $BASE 'instalar.ps1') -SoFuncoes -Origem (Join-Path $BASE 'processador')
-$VERSAO_ROBO = '1.0.1'
+$VERSAO_ROBO = '1.3.1'
 $TAREFA_ROBO = 'Farol Robô Avante (CPUSIS)'
 $TAREFA_PROC = 'Farol Processador XML manuais (CPUSIS)'
 Add-Type -AssemblyName System.Security
@@ -103,8 +103,17 @@ function Configurar {
   $quando = New-ScheduledTaskTrigger -Daily -At '01:30'
   $conf = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -WakeToRun -ExecutionTimeLimit (New-TimeSpan -Hours 8) -MultipleInstances IgnoreNew
   $usr = "$env:USERDOMAIN\$env:USERNAME"
-  if ($senhaWin) { Register-ScheduledTask -TaskName $TAREFA_ROBO -Action $acao -Trigger $quando -Settings $conf -User $usr -Password $senhaWin -RunLevel Highest -Force | Out-Null; Ok 'robô agendado para 1h30, mesmo sem ninguém logado' }
-  else { Register-ScheduledTask -TaskName $TAREFA_ROBO -Action $acao -Trigger $quando -Settings $conf -Principal (New-ScheduledTaskPrincipal -UserId $usr -LogonType Interactive -RunLevel Highest) -Force | Out-Null; Aviso 'robô agendado para 1h30 - só roda com este usuário logado no Windows (pode deixar a tela bloqueada)' }
+  # 1.3.1: confere de verdade se a tarefa foi criada (antes um erro aqui passava calado e o robô nunca rodava)
+  $criou = $false
+  if ($senhaWin) {
+    try { Register-ScheduledTask -TaskName $TAREFA_ROBO -Action $acao -Trigger $quando -Settings $conf -User $usr -Password $senhaWin -RunLevel Highest -Force -ErrorAction Stop | Out-Null; $criou = $true; Ok 'robô agendado para 1h30, mesmo sem ninguém logado' }
+    catch { Erro ('não aceitou a senha do Windows (' + $_.Exception.Message.Trim() + '). Atenção: é a SENHA da conta, não o PIN. Vou agendar para rodar com o usuário logado.') }
+  }
+  if (-not $criou) {
+    Register-ScheduledTask -TaskName $TAREFA_ROBO -Action $acao -Trigger $quando -Settings $conf -Principal (New-ScheduledTaskPrincipal -UserId $usr -LogonType Interactive -RunLevel Highest) -Force -ErrorAction Stop | Out-Null
+    Aviso 'robô agendado para 1h30 - só roda com este usuário logado no Windows (pode deixar a tela bloqueada)'
+  }
+  if (-not (Get-ScheduledTask -TaskName $TAREFA_ROBO -ErrorAction SilentlyContinue)) { throw 'a tarefa do robô não foi criada no Agendador de Tarefas' }
   # processador dos XML enviados à mão (gera os resumos do portal dos XML do robô e de quem manda à mão)
   $proc = Join-Path $BASE 'processador'
   $cp = [ordered]@{ receptorUrl = $RECEPTOR_URL; senha = $senha; sistema = 'lc'; vigia = $false; empresas = @() }
@@ -112,7 +121,8 @@ function Configurar {
   try { & icacls.exe (Join-Path $proc 'config.json') /inheritance:r /grant:r '*S-1-5-18:F' '*S-1-5-32-544:F' /C /Q | Out-Null } catch { }
   $acaoP = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument ('-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + (Join-Path $proc 'lcxml.ps1') + '" -Manuais')
   $quandoP = @((New-ScheduledTaskTrigger -Daily -At '04:30'), (New-ScheduledTaskTrigger -Daily -At '12:30'))
-  Register-ScheduledTask -TaskName $TAREFA_PROC -Action $acaoP -Trigger $quandoP -Principal (New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest) -Settings (New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Hours 5) -MultipleInstances IgnoreNew) -Force | Out-Null
+  Register-ScheduledTask -TaskName $TAREFA_PROC -Action $acaoP -Trigger $quandoP -Principal (New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest) -Settings (New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Hours 5) -MultipleInstances IgnoreNew) -Force -ErrorAction Stop | Out-Null
+  if (-not (Get-ScheduledTask -TaskName $TAREFA_PROC -ErrorAction SilentlyContinue)) { throw 'a tarefa do processador não foi criada no Agendador de Tarefas' }
   Ok 'processador dos XML agendado para 4h30 e 12h30 (monta os resumos do portal)'
 
   # 6) teste
@@ -131,6 +141,10 @@ function Configurar {
 }
 
 if ($SO_FUNCOES_ROBO) { return }
+# 1.3.1: o agendamento precisa de administrador; se abriram sem, reabre pedindo permissão
+if (-not ([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
+  Start-Process powershell.exe -Verb RunAs -ArgumentList ('-NoProfile -ExecutionPolicy Bypass -File "' + $PSCommandPath + '"'); return
+}
 $ok = $false
 try { $ok = Configurar } catch { Erro $_.Exception.Message }
 Write-Host ''
