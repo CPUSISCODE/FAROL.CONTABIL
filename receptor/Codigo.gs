@@ -40,7 +40,7 @@ var CONFIG = {
   GUARDAR_DIAS: 10, GUARDAR_SEMANAS: 0, GUARDAR_MESES: 0   // no máximo 10 dias (um backup por dia; mais velhos que 10 dias são apagados)
 };
 
-var VERSAO = '1.25';
+var VERSAO = '1.26';
 var PASTA_PORTAL = '_PORTAL_DADOS';   // resumos fiscais (JSON) e versão do agente
 var MESES = ['JANEIRO','FEVEREIRO','MARCO','ABRIL','MAIO','JUNHO','JULHO','AGOSTO','SETEMBRO','OUTUBRO','NOVEMBRO','DEZEMBRO'];
 var MESES_TXT = ['JANEIRO','FEVEREIRO','MARÇO','ABRIL','MAIO','JUNHO','JULHO','AGOSTO','SETEMBRO','OUTUBRO','NOVEMBRO','DEZEMBRO'];
@@ -185,6 +185,8 @@ function doPost(e) {
       r = eventos_(req);
     } else if (req.acao === 'lgpdQuarentena') {
       r = lgpdQuarentena_(req);
+    } else if (req.acao === 'juntarClientes') {
+      r = juntarClientes_(req);
     } else if (req.acao === 'estrutura') {
       r = { ok: true, contabilidades: estrutura_() };
     } else {
@@ -1017,6 +1019,56 @@ function portalSalvarRegime(token, contab, cliente, regime) {
   }
   mudouCfg_();
   return portalAdmin(token);
+}
+
+/* ======================================================================
+   JUNTAR CLIENTES (1.26): o mesmo cliente com dois nomes ou em duas contabilidades.
+   Move os meses de XML da ORIGEM para o DESTINO (XML AAAA/[SUBPASTA]/MM.AAAA). Arquivo com o mesmo nome
+   nos dois lados: fica o maior, o outro vai para _PORTAL_DADOS/_unificados (nada é apagado).
+   Os resumos da origem vão para _unificados (o cliente some do portal) e os do destino nos meses mexidos
+   são apagados para o processador refazer com tudo junto.
+   origem: { contabilidade, cliente, subpasta ('' = meses soltos) }   destino: { contabilidade, cliente, subpasta }
+   ====================================================================== */
+function juntarClientes_(req) {
+  var o = req.origem || {}, d = req.destino || {};
+  if (!o.contabilidade || !o.cliente || !d.contabilidade || !d.cliente) throw new Error('origem e destino obrigatórios');
+  if (normal_(o.contabilidade) === normal_(d.contabilidade) && normal_(o.cliente) === normal_(d.cliente) && normal_(o.subpasta || '') === normal_(d.subpasta || '')) throw new Error('origem e destino iguais');
+  var lock = LockService.getScriptLock(); lock.waitLock(60000);
+  try {
+    var raiz = pastaRaiz_(), pd = filha_(raiz, PASTA_PORTAL);
+    var sob = filha_(filha_(filha_(pd, '_unificados'), o.contabilidade), o.cliente + (o.subpasta ? ' - ' + o.subpasta : ''));
+    var oc = existente_(existente_(raiz, o.contabilidade), o.cliente);
+    if (!oc) throw new Error('pasta de origem não encontrada: ' + o.contabilidade + ' / ' + o.cliente);
+    var dc = filha_(filha_(raiz, d.contabilidade), d.cliente);
+    var tot = { movidos: 0, conflitos: 0, meses: [] };
+    pastasDe_(oc).forEach(function (pa) {
+      if (!RE_ANO_PASTA.test(pa.getName())) return;
+      var base = o.subpasta ? existente_(pa, o.subpasta) : pa; if (!base) return;
+      pastasDe_(base).forEach(function (pm) {
+        if (!RE_MES_PASTA.test(pm.getName())) return;
+        var fs = arquivosDe_(pm); if (!fs.length) return;
+        var dpa = filha_(dc, pa.getName()), dsub = d.subpasta ? filha_(dpa, d.subpasta) : dpa, dm = filha_(dsub, pm.getName());
+        var mm = pm.getName().split('.'); var mes = mm[1] + '-' + mm[0]; if (tot.meses.indexOf(mes) < 0) tot.meses.push(mes);
+        fs.forEach(function (f) {
+          var it = dm.getFilesByName(f.getName()), g = null;
+          while (it.hasNext()) { var y = it.next(); if (!y.isTrashed()) { g = y; break; } }
+          if (!g) { f.moveTo(dm); tot.movidos++; return; }
+          tot.conflitos++;
+          if (f.getSize() > g.getSize()) { g.moveTo(filha_(filha_(sob, 'xml'), pm.getName())); f.moveTo(dm); } else f.moveTo(filha_(filha_(sob, 'xml'), pm.getName()));
+        });
+      });
+    });
+    // resumos da origem saem da árvore do portal (o cliente duplicado some)
+    var po = existente_(existente_(pd, o.contabilidade), o.cliente); if (po && o.subpasta) po = existente_(po, o.subpasta);
+    var rMov = 0;
+    if (po) arquivosDe_(po).forEach(function (f) { if (RE_JSON_MES.test(f.getName())) { f.moveTo(filha_(sob, 'resumos')); rMov++; } });
+    // resumos do destino nos meses mexidos: apagados para o processador refazer com tudo junto
+    var pdd = existente_(existente_(pd, d.contabilidade), d.cliente); if (pdd && d.subpasta) pdd = existente_(pdd, d.subpasta);
+    var rApag = 0;
+    if (pdd) tot.meses.forEach(function (mes) { var it = pdd.getFilesByName(mes + '.json'); while (it.hasNext()) { var j = it.next(); if (!j.isTrashed()) { j.setTrashed(true); rApag++; } } });
+    logAtualizacao_('juntar clientes', o.contabilidade + ' / ' + o.cliente + (o.subpasta ? ' / ' + o.subpasta : ''), d.contabilidade + ' / ' + d.cliente + (d.subpasta ? ' / ' + d.subpasta : ''), tot.movidos + ' arquivo(s) movido(s), ' + tot.conflitos + ' repetido(s)');
+    return { ok: true, movidos: tot.movidos, conflitos: tot.conflitos, meses: tot.meses, resumosOrigem: rMov, resumosDestinoRefazer: rApag };
+  } finally { lock.releaseLock(); }
 }
 
 /* ======================================================================
@@ -2554,7 +2606,9 @@ function dbSincronizarResumos_(limiteMs) {
       (est.resumos || []).forEach(function (r) { var p = r.k.split('|'); var ku = p[0] + '|' + p[1] + '|' + p[2]; if (!vivos[ku] && !rem[ku]) { rem[ku] = 1; itens.push({ t: 'remover_unidade', contabilidade: p[0], cliente: p[1], subpasta: p[2] }); } });
       var unidBanco = {}; (est.resumos || []).forEach(function (r) { var p = r.k.split('|'); unidBanco[p[0] + '|' + p[1] + '|' + p[2]] = 1; });
       var totalBanco = Object.keys(unidBanco).length;
-      if (itens.length && itens.length <= 3 && arv.length > 0 && totalBanco - itens.length <= arv.length + 3) dbEnviar_(itens);
+      // trava: só tira do banco se a leitura do Drive parece saudável; no máximo 5 por rodada (antes, com mais de 3 não tirava nenhum e as sobras ficavam para sempre)
+      var saudavel = arv.length > 0 && arv.length >= totalBanco * 0.8;
+      if (itens.length && saudavel) { dbEnviar_(itens.slice(0, 5)); if (itens.length > 5) logAtualizacao_('banco', '', '', 'AVISO: ' + itens.length + ' cliente(s) sumiram do Drive; 5 tirados agora, o resto nas próximas rodadas'); }
       else if (itens.length) logAtualizacao_('banco', '', '', 'AVISO: ' + itens.length + ' cliente(s) sumiram do Drive e NÃO foram tirados do banco (trava de segurança): ' + itens.map(function (x) { return x.cliente; }).join(', ').slice(0, 200));
     } catch (e) { }
   }
