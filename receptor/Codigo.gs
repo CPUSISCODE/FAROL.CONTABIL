@@ -40,7 +40,7 @@ var CONFIG = {
   GUARDAR_DIAS: 10, GUARDAR_SEMANAS: 0, GUARDAR_MESES: 0   // no máximo 10 dias (um backup por dia; mais velhos que 10 dias são apagados)
 };
 
-var VERSAO = '1.27';
+var VERSAO = '1.28';
 var PASTA_PORTAL = '_PORTAL_DADOS';   // resumos fiscais (JSON) e versão do agente
 var MESES = ['JANEIRO','FEVEREIRO','MARCO','ABRIL','MAIO','JUNHO','JULHO','AGOSTO','SETEMBRO','OUTUBRO','NOVEMBRO','DEZEMBRO'];
 var MESES_TXT = ['JANEIRO','FEVEREIRO','MARÇO','ABRIL','MAIO','JUNHO','JULHO','AGOSTO','SETEMBRO','OUTUBRO','NOVEMBRO','DEZEMBRO'];
@@ -1038,10 +1038,10 @@ function juntarClientes_(req) {
     var raiz = pastaRaiz_(), pd = filha_(raiz, PASTA_PORTAL);
     var sob = filha_(filha_(filha_(pd, '_unificados'), o.contabilidade), o.cliente + (o.subpasta ? ' - ' + o.subpasta : ''));
     var oc = existente_(existente_(raiz, o.contabilidade), o.cliente);
-    if (!oc) throw new Error('pasta de origem não encontrada: ' + o.contabilidade + ' / ' + o.cliente);
     var dc = filha_(filha_(raiz, d.contabilidade), d.cliente);
-    var tot = { movidos: 0, conflitos: 0, meses: [] };
-    pastasDe_(oc).forEach(function (pa) {
+    var tot = { movidos: 0, conflitos: 0, meses: [], semPastaXml: !oc };
+    // sem pasta de XML na origem: só sobraram os resumos (cliente "fantasma" no portal) -> só tira os resumos
+    if (oc) pastasDe_(oc).forEach(function (pa) {
       if (!RE_ANO_PASTA.test(pa.getName())) return;
       var base = o.subpasta ? existente_(pa, o.subpasta) : pa; if (!base) return;
       pastasDe_(base).forEach(function (pm) {
@@ -1069,7 +1069,7 @@ function juntarClientes_(req) {
     var rApag = 0;
     if (pdd) tot.meses.forEach(function (mes) { var it = pdd.getFilesByName(mes + '.json'); while (it.hasNext()) { var j = it.next(); if (!j.isTrashed()) { j.setTrashed(true); rApag++; } } });
     logAtualizacao_('juntar clientes', o.contabilidade + ' / ' + o.cliente + (o.subpasta ? ' / ' + o.subpasta : ''), d.contabilidade + ' / ' + d.cliente + (d.subpasta ? ' / ' + d.subpasta : ''), tot.movidos + ' arquivo(s) movido(s), ' + tot.conflitos + ' repetido(s)');
-    return { ok: true, movidos: tot.movidos, conflitos: tot.conflitos, meses: tot.meses, resumosOrigem: rMov, resumosDestinoRefazer: rApag };
+    return { ok: true, movidos: tot.movidos, conflitos: tot.conflitos, meses: tot.meses, semPastaXml: tot.semPastaXml, resumosOrigem: rMov, resumosDestinoRefazer: rApag };
   } finally { lock.releaseLock(); }
 }
 
