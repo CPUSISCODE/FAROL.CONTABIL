@@ -15,6 +15,7 @@ type Ctx = {
   db: SupabaseClient;
   sessao: (t: unknown) => Promise<Sessao>;
   perfilDe: (s: Sessao) => string;
+  inativos?: () => Promise<Set<string>>;
   logAcesso: (login: string, acao: string, detalhe: string) => Promise<void>;
   todas: <T>(q: () => any, passo?: number) => Promise<T[]>;
 };
@@ -139,7 +140,9 @@ export function criarCofre(c: Ctx) {
 
   async function portalCofreLista(token: unknown) {
     await soCofre(token);
-    const us = await c.todas<any>(() => db.from('unidades').select('id, contabilidade, cliente, subpasta, contab_n, cliente_n').order('contab_n').order('cliente_n').order('subpasta_n'));
+    const fora: Set<string> = c.inativos ? await c.inativos() : new Set();
+    const us = (await c.todas<any>(() => db.from('unidades').select('id, contabilidade, cliente, subpasta, contab_n, cliente_n').order('contab_n').order('cliente_n').order('subpasta_n')))
+      .filter((u: any) => !fora.has(u.contab_n + '|' + u.cliente_n));
     const cf = await c.todas<any>(() => db.from('cofre').select('unidade_id, csc_id, csc_cifrado, cert_senha_cifrada, cert_pfx_cifrado, cert_arquivo, cert_inicio, cert_validade, cert_titular, cert_doc, obs, atualizado_por, atualizado_em, ' + CAMPOS_RENOV));
     const contatoBpo = await contatosBpo();
     const porU: Record<number, any> = {}; cf.forEach((r) => (porU[r.unidade_id] = r));

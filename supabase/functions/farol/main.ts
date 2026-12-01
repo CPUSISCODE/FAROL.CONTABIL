@@ -213,7 +213,16 @@ async function todas<T>(q: () => any, passo = 1000): Promise<T[]> {
     if (!data || data.length < passo) return out;
   }
 }
-async function unidadesVisiveis(s: Sessao) {
+// clientes desativados (Configurações › Clientes ativos): somem de todas as telas
+async function inativos(): Promise<Set<string>> {
+  const { data, error } = await db.from('clientes_inativos').select('contab_n, cliente_n'); erroDb(error);
+  return new Set((data || []).map((x: any) => x.contab_n + '|' + x.cliente_n));
+}
+async function unidadesVisiveis(s: Sessao, comInativos = false) {
+  const fora = comInativos ? new Set<string>() : await inativos();
+  return (await unidadesVisiveis0(s)).filter((u: any) => !fora.has(normal(u.contabilidade) + '|' + normal(u.cliente)));
+}
+async function unidadesVisiveis0(s: Sessao) {
   if (s.empresa) {
     const { data, error } = await db.from('unidades').select('id, contabilidade, cliente, subpasta, drive_pid').eq('contab_n', normal(s.empresa.contabilidade)).eq('cliente_n', normal(s.empresa.cliente)).order('subpasta_n');
     erroDb(error); return data || [];
@@ -237,8 +246,10 @@ async function portalDados(token: unknown) {
   const painel: Record<string, unknown> = {};
   if (!s.empresa) {
     const env = await todas<any>(() => db.from('envios').select('contabilidade, cliente, mes, ultimo_contato, situacao, mensagem, maquina, versao'));
+    const fora = await inativos();
     env.forEach((e) => {
       if (!podeVer(s, e.contabilidade)) return;
+      if (fora.has(normal(e.contabilidade) + '|' + normal(String(e.cliente || '').split(' / ')[0])) || fora.has(normal(e.contabilidade) + '|' + normal(e.cliente))) return;
       painel[normal(e.contabilidade) + '|' + normal(e.cliente) + '|' + e.mes] = {
         ultimoContato: e.ultimo_contato ? new Date(e.ultimo_contato).toISOString() : '', situacao: e.situacao || '', mensagem: e.mensagem || '',
         contabilidade: e.contabilidade, cliente: e.cliente, mes: e.mes, maquina: e.maquina || '', versao: e.versao || '',
@@ -484,7 +495,8 @@ async function portalRoboStatus(token: unknown) {
   const s = await sessao(token); soCpusis(s);
   const { data, error } = await db.from('envios').select('contabilidade, cliente, mes, situacao, mensagem, maquina, versao, ultimo_contato').like('versao', 'robo-avante%').order('ultimo_contato', { ascending: false }).limit(200);
   erroDb(error);
-  const l = data || [];
+  const fora = await inativos();
+  const l = (data || []).filter((r: any) => !fora.has(normal(r.contabilidade) + '|' + normal(String(r.cliente || '').split(' / ')[0])));
   const ult = l[0]?.ultimo_contato || null;
   const rodada = ult ? l.filter((r: any) => new Date(ult).getTime() - new Date(r.ultimo_contato).getTime() < 6 * 3600e3) : [];
   return { ultimo: ult, versao: l[0]?.versao || '', maquina: l[0]?.maquina || '', horasSemRodar: ult ? Math.round((Date.now() - new Date(ult).getTime()) / 3600e3) : null,
@@ -505,6 +517,40 @@ async function portalRoboIgnorar(token: unknown, contab: unknown, cliente: unkno
   } else {
     erroDb((await db.from('robo_ignorados').delete().match(chave)).error);
     await logAcesso(s.login, 'robo-reativar', nome);
+  }
+  return { ok: true };
+}
+// Configurações › Clientes ativos: lista todos os clientes (ativos e desativados)
+async function portalClientesAtivos(token: unknown) {
+  const s = await sessao(token); soCpusis(s);
+  const us = await todas<any>(() => db.from('unidades').select('contabilidade, cliente, subpasta, contab_n, cliente_n').order('contab_n').order('cliente_n'));
+  const { data: ina, error } = await db.from('clientes_inativos').select('*'); erroDb(error);
+  const iMap: Record<string, any> = {}; (ina || []).forEach((x: any) => (iMap[x.contab_n + '|' + x.cliente_n] = x));
+  const ult: Record<string, string> = {};
+  (await todas<any>(() => db.from('envios').select('contabilidade, cliente, ultimo_contato'))).forEach((e) => {
+    const k = normal(e.contabilidade) + '|' + normal(String(e.cliente || '').split(' / ')[0]);
+    const t = e.ultimo_contato ? new Date(e.ultimo_contato).toISOString() : ''; if (t > (ult[k] || '')) ult[k] = t;
+  });
+  const cli: Record<string, any> = {};
+  us.forEach((u) => {
+    const k = u.contab_n + '|' + u.cliente_n;
+    const c = cli[k] = cli[k] || { contabilidade: u.contabilidade, cliente: u.cliente, subpastas: [], ultimo: ult[k] || '', inativo: null };
+    if (u.subpasta) c.subpastas.push(u.subpasta);
+  });
+  Object.entries(iMap).forEach(([k, x]) => { cli[k] = cli[k] || { contabilidade: x.contabilidade, cliente: x.cliente, subpastas: [], ultimo: ult[k] || '' }; cli[k].inativo = { motivo: x.motivo || '', por: x.por || '', em: x.em }; });
+  return { clientes: Object.values(cli) };
+}
+async function portalClienteAtivo(token: unknown, contab: unknown, cliente: unknown, ativo: unknown, motivo: unknown) {
+  const s = await sessao(token); soCpusis(s);
+  const chave = { contab_n: normal(contab), cliente_n: normal(cliente) };
+  if (!chave.contab_n || !chave.cliente_n) throw new Error('Cliente inválido.');
+  const nome = String(cliente) + ' (' + String(contab) + ')';
+  if (ativo) {
+    erroDb((await db.from('clientes_inativos').delete().match(chave)).error);
+    await logAcesso(s.login, 'cliente-reativado', nome);
+  } else {
+    erroDb((await db.from('clientes_inativos').upsert({ ...chave, contabilidade: String(contab), cliente: String(cliente), motivo: String(motivo || '').slice(0, 300) || null, por: s.login, em: new Date().toISOString() }, { onConflict: 'contab_n,cliente_n' })).error);
+    await logAcesso(s.login, 'cliente-desativado', nome + (motivo ? ': ' + String(motivo).slice(0, 120) : ''));
   }
   return { ok: true };
 }
@@ -605,7 +651,7 @@ const FIN = criarFin({ db, sessao, normal, podeVer, receptor, repassar } as any)
 function comModulo(fn: (...a: any[]) => Promise<unknown>) {
   return async (...a: any[]) => { const s = await sessao(a[0]); exigir(s, 'bpo'); return await fn(...a); };
 }
-const COFRE = criarCofre({ db, sessao, perfilDe, logAcesso, todas } as any);
+const COFRE = criarCofre({ db, sessao, perfilDe, logAcesso, todas, inativos, normal } as any);
 const FIN_FUNCOES: Record<string, (...a: any[]) => Promise<unknown>> = {};
 Object.entries(FIN.funcoes).forEach(([k, f]) => (FIN_FUNCOES[k] = k === 'portalFinPlano' ? f : comModulo(f)));
 
@@ -619,7 +665,7 @@ async function portalAdmin(token: unknown) {   // estrutura e regimes vêm do re
 const NATIVAS: Record<string, (...a: any[]) => Promise<unknown>> = {
   portalAparencia, portalDados, portalResumo, portalIndicadores, portalIndicadoresLote, portalSair, portalEu, portalTrocarSenha, portalNcmBase,
   portalUsuarios, portalSalvarUsuario, portalExcluirUsuario, portalSessoes, portalDerrubarSessoes, portalAuditoria, portalAdmin,
-  ...FIN_FUNCOES, portalFinLoginEmpresa, ...COFRE, portalRoboStatus, portalRoboIgnorar, portalPendConcluir, portalPendReabrir,
+  ...FIN_FUNCOES, portalFinLoginEmpresa, ...COFRE, portalRoboStatus, portalRoboIgnorar, portalPendConcluir, portalPendReabrir, portalClientesAtivos, portalClienteAtivo,
 };
 const REPASSE = new Set(['portalArquivo', 'portalParte', 'portalCriarContabilidade', 'portalCriarCliente', 'portalSalvarRegime', 'portalServidores', 'portalSalvarServidor', 'portalUnificar', 'portalComando']);
 

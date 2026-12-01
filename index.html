@@ -95,6 +95,7 @@ tbody tr:hover td{background:var(--soft)}
 .cli{cursor:pointer}
 .pill{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:600;background:var(--brand-soft);color:var(--brand)}
 .pill.warn{background:var(--warn-soft);color:var(--warn)}.pill.bad{background:var(--bad-soft);color:var(--bad)}.pill.info{background:var(--info-soft);color:var(--info)}
+tr.apagado td{opacity:.6}
 
 /* detalhe */
 .cab{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:start}
@@ -1587,12 +1588,62 @@ function contabsCfg() { return CFG.estrutura.map(function (c) { return c.nome; }
 
 function desenharConfig() {
   if (CFG_ABA === 'logins') CFG_ABA = 'estrutura';
-  var abas = [['estrutura', 'Contabilidades e clientes'], ['regimes', 'Regimes'], ['unificar', 'Clientes duplicados']];
+  var abas = [['estrutura', 'Contabilidades e clientes'], ['ativos', 'Ativar / desativar clientes'], ['regimes', 'Regimes'], ['unificar', 'Clientes duplicados']];
   $('tela').innerHTML = '<div class="cab"><div><h1>Configurações</h1><p class="sub">Só o administrador vê esta área. Os logins e permissões ficam no menu <b>Acessos</b>.</p></div></div>' +
     '<div class="abas" role="tablist">' + abas.map(function (a) { return '<button class="tab" role="tab" type="button" data-c="' + a[0] + '" aria-selected="' + (a[0] === CFG_ABA) + '">' + a[1] + '</button>'; }).join('') + '</div>' +
     '<p id="cfgAviso" class="aviso" role="status"></p><div id="cfgCorpo"></div><dialog id="dlgUsu" aria-labelledby="dlgUsuTit"></dialog>';
   document.querySelector('.abas').addEventListener('click', function (ev) { var b = ev.target.closest('.tab'); if (b) { CFG_ABA = b.dataset.c; desenharConfig(); } });
-  if (CFG_ABA === 'logins') cfgLogins(); else if (CFG_ABA === 'estrutura') cfgEstrutura(); else if (CFG_ABA === 'unificar') cfgUnificar(); else cfgRegimes();
+  if (CFG_ABA === 'logins') cfgLogins(); else if (CFG_ABA === 'estrutura') cfgEstrutura(); else if (CFG_ABA === 'ativos') cfgAtivos(); else if (CFG_ABA === 'unificar') cfgUnificar(); else cfgRegimes();
+}
+
+/* ---- ativar / desativar clientes: o desativado some de todas as telas (Central, Painel, Clientes, Cofre, Robô) até ser reativado ---- */
+var ATIVOS = null, ATIVOS_F = { q: '', ver: 'todos' };
+function cfgAtivos() {
+  $('cfgCorpo').innerHTML = carregando('Carregando clientes…');
+  chamar('portalClientesAtivos', TOKEN).then(function (r) { ATIVOS = r.clientes || []; desenharAtivos(); })
+    .catch(function (e) { $('cfgCorpo').innerHTML = '<div class="card erro">' + esc(e.message) + '</div>'; });
+}
+function desenharAtivos() {
+  var q = norm(ATIVOS_F.q), ver = ATIVOS_F.ver;
+  var lista = ATIVOS.filter(function (c) {
+    if (ver === 'ativos' && c.inativo) return false;
+    if (ver === 'inativos' && !c.inativo) return false;
+    return !q || norm(c.contabilidade + ' ' + c.cliente).indexOf(q) >= 0;
+  }).sort(function (a, b) { return (a.contabilidade + a.cliente).localeCompare(b.contabilidade + b.cliente, 'pt-BR'); });
+  var nIn = ATIVOS.filter(function (c) { return c.inativo; }).length;
+  var html = '<div class="card"><p class="sub">Cliente <b>desativado</b> some da Central, do Painel, da lista de Clientes, do Cofre e do card do Robô. ' +
+    'Nada é apagado: os XML e resumos continuam guardados e tudo volta a aparecer quando você reativar. Vale para todas as filiais/subpastas do cliente.</p></div>' +
+    '<div class="ferr"><input type="search" id="atQ" placeholder="Procurar cliente ou contabilidade…" value="' + esc(ATIVOS_F.q) + '" aria-label="Procurar cliente">' +
+    '<select id="atVer" aria-label="Mostrar"><option value="todos">Todos (' + ATIVOS.length + ')</option><option value="ativos">Só ativos (' + (ATIVOS.length - nIn) + ')</option><option value="inativos">Só desativados (' + nIn + ')</option></select></div>';
+  html += '<div class="tbl"><table><thead><tr><th>Contabilidade</th><th>Cliente</th><th>Último envio</th><th>Situação</th><th></th></tr></thead><tbody>' +
+    (lista.length ? lista.map(function (c) {
+      var i = ATIVOS.indexOf(c);
+      var sit = c.inativo ? '<span class="pill bad">desativado</span><div class="sub">' + esc((c.inativo.por || '') + ' · ' + dataHora(c.inativo.em)) + (c.inativo.motivo ? '<br>' + esc(c.inativo.motivo) : '') + '</div>' : '<span class="pill">ativo</span>';
+      return '<tr' + (c.inativo ? ' class="apagado"' : '') + '><td>' + esc(c.contabilidade) + '</td><td class="m">' + esc(c.cliente) + (c.subpastas.length ? '<div class="sub">' + esc(c.subpastas.join(', ')) + '</div>' : '') + '</td>' +
+        '<td>' + (c.ultimo ? esc(dataHora(c.ultimo)) : '—') + '</td><td>' + sit + '</td>' +
+        '<td><button class="btn ' + (c.inativo ? '' : 'sec') + '" type="button" data-at="' + i + '">' + (c.inativo ? 'Reativar' : 'Desativar') + '</button></td></tr>';
+    }).join('') : '<tr><td colspan="5" class="vazio">Nenhum cliente encontrado.</td></tr>') + '</tbody></table></div>';
+  $('cfgCorpo').innerHTML = html;
+  $('atVer').value = ver;
+  $('atQ').addEventListener('input', function () { ATIVOS_F.q = this.value; var p = this.selectionStart; desenharAtivos(); var n = $('atQ'); n.focus(); try { n.setSelectionRange(p, p); } catch (e) {} });
+  $('atVer').addEventListener('change', function () { ATIVOS_F.ver = this.value; desenharAtivos(); });
+  document.querySelectorAll('#cfgCorpo button[data-at]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var c = ATIVOS[Number(b.dataset.at)], ativar = !!c.inativo, motivo = '';
+      if (ativar) { if (!confirm('Reativar ' + c.cliente + ' (' + c.contabilidade + ')? Ele volta a aparecer em todas as telas.')) return; }
+      else {
+        motivo = prompt('Desativar ' + c.cliente + ' (' + c.contabilidade + ').\n\nEle some de todas as telas do portal até ser reativado. Nada é apagado.\n\nMotivo (opcional):', '');
+        if (motivo === null) return;
+      }
+      b.disabled = true; b.textContent = ativar ? 'Reativando…' : 'Desativando…';
+      chamar('portalClienteAtivo', TOKEN, c.contabilidade, c.cliente, ativar, motivo).then(function () {
+        c.inativo = ativar ? null : { motivo: motivo, por: (DADOS && DADOS.login) || '', em: new Date().toISOString() };
+        desenharAtivos(); avisoCfg(c.cliente + (ativar ? ' reativado.' : ' desativado.'), false);
+        try { sessionStorage.removeItem('portal_dados'); } catch (e) {}
+        chamar('portalDados', TOKEN).then(function (d) { DADOS = d; }).catch(function () {});
+      }).catch(function (e) { b.disabled = false; b.textContent = ativar ? 'Reativar' : 'Desativar'; avisoCfg(e.message, true); });
+    });
+  });
 }
 
 /* ---- clientes duplicados: "CLIENTE" (meses soltos) + "CLIENTE / MATRIZ" viram um só ---- */
@@ -3085,7 +3136,7 @@ function guiaAuto() {
   }
 
   /* ---------------- calculadoras (SN e LP) ---------------- */
-  window.VERSAO_PORTAL = '1.37';
+  window.VERSAO_PORTAL = '1.38';
   window.BASE_CALC = /(^|\.)github\.io$|^farol\.test$/.test(location.hostname) ? 'calc/' : 'https://cpusiscode.github.io/FAROL.CONTABIL/calc/';
   var CALC_SEL = null;
   function quadro(regime, id) {
