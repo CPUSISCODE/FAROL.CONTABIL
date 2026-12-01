@@ -1,5 +1,5 @@
 Unicode true
-!define VERSAO "2.7"
+!define VERSAO "2.8"
 Name "Farol Contábil - Instalador do agente ${VERSAO}"
 Caption "Farol Contábil - Instalador do agente (CPUSIS)"
 OutFile "FarolContabil_Instalador_v${VERSAO}.exe"

@@ -1,7 +1,7 @@
 {
   "receptor": "1.23",
   "portal": "1.37",
-  "agente": "2.7",
+  "agente": "2.8",
   "receptorMinimoAgente": "1.8.1",
   "agentePiloto": {
     "versao": "2.7",

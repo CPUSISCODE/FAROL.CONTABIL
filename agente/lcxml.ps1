@@ -30,7 +30,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$VERSAO = '2.7'
+$VERSAO = '2.8'
 $BASE = $PSScriptRoot
 if (-not $Config) { $Config = Join-Path $BASE 'config.json' }
 $PASTA_LOG = Join-Path $BASE 'logs'
@@ -584,7 +584,9 @@ function Gerar-Zip($emp, [datetime]$mes, [string]$destino) {
   $E = [int]$emp.id
   $ini = $mes.ToString('yyyy-MM-01'); $fim = $mes.AddMonths(1).ToString('yyyy-MM-01')
   $cont = [ordered]@{ nfe = 0; nfeEventos = 0; nfce = 0; nfceEventos = 0; compras = 0; mde = 0; cte = 0; cteEventos = 0; mdfe = 0; mdfeEventos = 0; cce = 0; inut = 0 }
-  $script:ignorados = 0; $script:errosAnalise = 0
+  $script:ignorados = 0; $script:errosAnalise = 0; $script:outraEmpresa = 0
+  # LGPD (2.8): só entra no ZIP o XML desta empresa (mesma raiz de CNPJ). Ex.: entrada lançada na empresa errada do LC
+  $raizEmp = ([string]$emp.cnpj -replace '\D', ''); if ($raizEmp.Length -ge 8) { $raizEmp = $raizEmp.Substring(0, 8) } else { $raizEmp = '' }
   $script:nomes = @{}
   $script:valores = @{}; $script:canceladas = @{}
   Nova-Analise
@@ -658,6 +660,14 @@ function Gerar-Zip($emp, [datetime]$mes, [string]$destino) {
         foreach ($t in $textos) {
           $inf = Info-Xml $t
           if (-not $inf.autorizado -or -not $inf.nome) { $script:ignorados++; continue }
+          if ($raizEmp -and $inf.tipo -eq 'doc') {
+            $re = ''; $rd = ''
+            if ($t -match '<emit>[\s\S]*?<(?:CNPJ|CPF)>(\d+)<') { $re = $matches[1] }
+            if ($t -match '<dest>[\s\S]*?<(?:CNPJ|CPF)>(\d+)<') { $rd = $matches[1] }
+            if ($re.Length -ge 8) { $re = $re.Substring(0, 8) }; if ($rd.Length -ge 8) { $rd = $rd.Substring(0, 8) }
+            $daEmpresa = $(if ($g -eq 'compras' -or $g -eq 'mde') { ($re -eq $raizEmp) -or ($rd -eq $raizEmp) } elseif ($g -eq 'cte') { $true } else { (-not $re) -or ($re -eq $raizEmp) })
+            if (-not $daEmpresa) { $script:outraEmpresa++; continue }
+          }
           $bytes = $UTF8.GetBytes($t)
           if ($inf.tipo -eq 'doc' -or $inf.tipo -eq 'inut') {
             if (& $adicionar $rota.doc $inf.nome $bytes) {
@@ -761,6 +771,7 @@ function Gerar-Zip($emp, [datetime]$mes, [string]$destino) {
   $resumo = $null
   try { $resumo = Montar-Resumo $emp $mes } catch { $avisos += ('resumo fiscal não gerado: ' + $_.Exception.Message) }
   if ($script:errosAnalise) { $avisos += "$($script:errosAnalise) XML não puderam ser analisados" }
+  if ($script:outraEmpresa) { $avisos += "LGPD: $($script:outraEmpresa) XML de OUTRA empresa lançados nesta empresa do sistema ficaram fora do envio" }
   return @{ contagens = $cont; hash = (Sha256-Hex ($UTF8.GetBytes($lista))); arquivos = $script:nomes.Count; ignorados = $script:ignorados; avisos = $avisos; resumo = $resumo }
 }
 
