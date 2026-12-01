@@ -40,7 +40,7 @@ var CONFIG = {
   GUARDAR_DIAS: 10, GUARDAR_SEMANAS: 0, GUARDAR_MESES: 0   // no máximo 10 dias (um backup por dia; mais velhos que 10 dias são apagados)
 };
 
-var VERSAO = '1.23';
+var VERSAO = '1.24';
 var PASTA_PORTAL = '_PORTAL_DADOS';   // resumos fiscais (JSON) e versão do agente
 var MESES = ['JANEIRO','FEVEREIRO','MARCO','ABRIL','MAIO','JUNHO','JULHO','AGOSTO','SETEMBRO','OUTUBRO','NOVEMBRO','DEZEMBRO'];
 var MESES_TXT = ['JANEIRO','FEVEREIRO','MARÇO','ABRIL','MAIO','JUNHO','JULHO','AGOSTO','SETEMBRO','OUTUBRO','NOVEMBRO','DEZEMBRO'];
@@ -1036,10 +1036,17 @@ function lgpdQuarentena_(req) {
   var novo = null, ficou = 0;
   if (req.tirar && req.tirar.length) {
     if (!pai) throw new Error('arquivo sem pasta');
-    var tirar = {}; req.tirar.forEach(function (n) { tirar[n] = 1; });
+    // compara pelo caminho completo e também só pelo nome do arquivo (alguns ZIP voltam do Utilities.unzip sem as pastas)
+    var base = function (n) { return String(n).split(/[\/\\]/).pop(); };
+    var tirar = {}, tirarBase = {}, contaBase = {};
+    req.tirar.forEach(function (n) { tirar[n] = 1; var b = base(n); contaBase[b] = (contaBase[b] || 0) + 1; tirarBase[b] = 1; });
     var blob = f.getBlob(); blob.setContentType('application/zip');
-    var todas = Utilities.unzip(blob), manter = [], tirados = 0;
-    todas.forEach(function (b) { if (tirar[b.getName()]) tirados++; else manter.push(b); });
+    var todas = Utilities.unzip(blob), manter = [], tirados = 0, nomesBase = {};
+    todas.forEach(function (b) { var k = base(b.getName()); nomesBase[k] = (nomesBase[k] || 0) + 1; });
+    todas.forEach(function (b) {
+      var k = base(b.getName());
+      if (tirar[b.getName()] || (tirarBase[k] && nomesBase[k] === 1 && contaBase[k] === 1)) tirados++; else manter.push(b);
+    });
     if (tirados !== req.tirar.length) throw new Error('ZIP: esperava tirar ' + req.tirar.length + ' e achei ' + tirados + ' (nada foi mexido)');
     ficou = manter.length;
     if (manter.length) novo = pai.createFile(Utilities.zip(manter, f.getName()));
