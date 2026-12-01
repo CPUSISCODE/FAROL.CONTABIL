@@ -520,6 +520,18 @@ async function portalRoboIgnorar(token: unknown, contab: unknown, cliente: unkno
   }
   return { ok: true };
 }
+// Central (CPUSIS): o mesmo CNPJ em mais de um cliente = cliente duplicado ou XML na pasta errada
+async function portalDuplicados(token: unknown) {
+  const s = await sessao(token); soCpusis(s);
+  const d = new Date(); d.setUTCMonth(d.getUTCMonth() - 3); const desde = d.toISOString().slice(0, 7);
+  const rs = await todas<any>(() => db.from('resumos').select('unidade_id, mes, cnpj:dados->>cnpj').gte('mes', desde));
+  const us = await unidadesVisiveis(s); const porId: Record<number, any> = {}; us.forEach((u: any) => (porId[u.id] = u));
+  const ult: Record<number, { mes: string, cnpj: string }> = {};
+  rs.forEach((r) => { const c = String(r.cnpj || '').replace(/\D/g, ''); if (!c || !porId[r.unidade_id]) return; if (!ult[r.unidade_id] || r.mes > ult[r.unidade_id].mes) ult[r.unidade_id] = { mes: r.mes, cnpj: c }; });
+  const grupos: Record<string, any[]> = {};
+  Object.entries(ult).forEach(([id, x]) => { const u = porId[Number(id)]; (grupos[x.cnpj] = grupos[x.cnpj] || []).push({ contabilidade: u.contabilidade, cliente: u.cliente, subpasta: u.subpasta || '', mes: x.mes }); });
+  return { duplicados: Object.entries(grupos).filter(([, l]) => l.length > 1).map(([cnpj, l]) => ({ cnpj, clientes: l })) };
+}
 // Configurações › Clientes ativos: lista todos os clientes (ativos e desativados)
 async function portalClientesAtivos(token: unknown) {
   const s = await sessao(token); soCpusis(s);
@@ -665,7 +677,7 @@ async function portalAdmin(token: unknown) {   // estrutura e regimes vêm do re
 const NATIVAS: Record<string, (...a: any[]) => Promise<unknown>> = {
   portalAparencia, portalDados, portalResumo, portalIndicadores, portalIndicadoresLote, portalSair, portalEu, portalTrocarSenha, portalNcmBase,
   portalUsuarios, portalSalvarUsuario, portalExcluirUsuario, portalSessoes, portalDerrubarSessoes, portalAuditoria, portalAdmin,
-  ...FIN_FUNCOES, portalFinLoginEmpresa, ...COFRE, portalRoboStatus, portalRoboIgnorar, portalPendConcluir, portalPendReabrir, portalClientesAtivos, portalClienteAtivo,
+  ...FIN_FUNCOES, portalFinLoginEmpresa, ...COFRE, portalRoboStatus, portalRoboIgnorar, portalPendConcluir, portalPendReabrir, portalClientesAtivos, portalClienteAtivo, portalDuplicados,
 };
 const REPASSE = new Set(['portalArquivo', 'portalParte', 'portalCriarContabilidade', 'portalCriarCliente', 'portalSalvarRegime', 'portalServidores', 'portalSalvarServidor', 'portalUnificar', 'portalComando']);
 
