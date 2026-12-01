@@ -14,7 +14,7 @@
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
 const { chromium } = require('playwright-core');
 
-const VERSAO = '1.3.1';
+const VERSAO = '1.3.2';
 const BASE = __dirname;
 const SITE = process.env.FAROL_TESTE_SITE || 'https://www.avanteweb.com.br/sistema';   // FAROL_TESTE_SITE só para teste com Avante simulado
 const PAINEL = SITE + '/pages/privado/indexParceiroPrincipal';
@@ -29,9 +29,11 @@ const opt = (n) => args.includes(n);
 const val = (n) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : null; };
 const CFG = JSON.parse(fs.readFileSync(path.join(BASE, 'config.json'), 'utf8'));
 const SENHA_AVANTE = process.env.FAROL_AVANTE_SENHA || '';
+const mesLocal = (d = new Date()) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0');   // mês no fuso do PC (toISOString é UTC: no Acre, após 19h, virava o mês seguinte)
+const diaLocal = (d = new Date()) => mesLocal(d) + '-' + String(d.getDate()).padStart(2, '0');
 const pasta = (p) => { fs.mkdirSync(p, { recursive: true }); return p; };
 const LOGS = pasta(path.join(BASE, 'logs')), TEMP = pasta(path.join(BASE, 'temp'));
-const ARQ_LOG = path.join(LOGS, 'robo_' + new Date().toISOString().slice(0, 7) + '.log');
+const ARQ_LOG = path.join(LOGS, 'robo_' + mesLocal() + '.log');
 const ARQ_ESTADO = path.join(BASE, 'estado.json');
 function log(m) { const l = new Date().toLocaleString('pt-BR') + '  ' + m; console.log(l); try { fs.appendFileSync(ARQ_LOG, l + '\n'); } catch (e) { } }
 const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -42,7 +44,7 @@ const nomeSeguro = (s) => String(s).replace(/[\\/:*?"<>|]/g, '-').trim();
 function mesesAlvo() {
   const lista = val('--meses');
   if (lista) return lista.split(',').map((s) => s.trim()).filter((s) => /^\d{4}-\d{2}$/.test(s));
-  const h = new Date(), atual = h.toISOString().slice(0, 7);
+  const h = new Date(), atual = mesLocal(h);
   const ant = new Date(h.getFullYear(), h.getMonth() - 1, 1);
   const antS = ant.getFullYear() + '-' + String(ant.getMonth() + 1).padStart(2, '0');
   return h.getDate() <= (CFG.diasMesAnterior || 10) ? [antS, atual] : [atual];
@@ -79,7 +81,7 @@ async function enviar(emp, mes, arquivo, nome, destino, tipo) {
 }
 async function avisar(situacao, mensagem, emp, mes) {   // registra no painel do portal (aba de envios), como o agente faz
   try {
-    const [a, m] = (mes || new Date().toISOString().slice(0, 7)).split('-').map(Number);
+    const [a, m] = (mes || mesLocal()).split('-').map(Number);
     await receptor({ acao: 'concluir', contabilidade: emp.contabilidade, cliente: emp.cliente, subpasta: emp.subpasta || '', cnpj: emp.cnpj, ano: a, mes: m,
       arquivo: 'Avante Web (robô)', situacao, maquina: require('os').hostname(), versao: 'robo-avante-' + VERSAO, mensagem: String(mensagem).slice(0, 500) });
   } catch (e) { log('   (não consegui avisar o portal: ' + e.message + ')'); }
@@ -269,7 +271,7 @@ async function processarCliente(page, emp, meses, estado, visivel) {
         await preencherData(page, 'form:tabView:dataInicial_input', de); await preencherData(page, 'form:tabView:dataPagamentoFinal_input', ate);
         await escolher(page, 'form:tabView:tipo', rotulo);
         await page.getByRole('button', { name: /^Consultar$/ }).click(); await ajaxQuieto(page);
-        const mesHoje = hoje.toISOString().slice(0, 7), nome = 'financeiro_contas_' + chave + '_' + hoje.toISOString().slice(0, 10) + '.xlsx', arq = path.join(TEMP, nome);
+        const mesHoje = mesLocal(hoje), nome = 'financeiro_contas_' + chave + '_' + diaLocal(hoje) + '.xlsx', arq = path.join(TEMP, nome);
         const r = await baixar(page, page.locator('[id="form:datatable:gerarXls"]'), arq);
         if (r.ok) {
           if (opt('--so-baixar')) fs.copyFileSync(arq, path.join(saida, nome)); else await enviar(emp, mesHoje, arq, nome, 'portal', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
