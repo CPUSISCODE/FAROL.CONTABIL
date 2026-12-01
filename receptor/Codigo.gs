@@ -40,7 +40,7 @@ var CONFIG = {
   GUARDAR_DIAS: 10, GUARDAR_SEMANAS: 0, GUARDAR_MESES: 0   // no máximo 10 dias (um backup por dia; mais velhos que 10 dias são apagados)
 };
 
-var VERSAO = '1.26';
+var VERSAO = '1.27';
 var PASTA_PORTAL = '_PORTAL_DADOS';   // resumos fiscais (JSON) e versão do agente
 var MESES = ['JANEIRO','FEVEREIRO','MARCO','ABRIL','MAIO','JUNHO','JULHO','AGOSTO','SETEMBRO','OUTUBRO','NOVEMBRO','DEZEMBRO'];
 var MESES_TXT = ['JANEIRO','FEVEREIRO','MARÇO','ABRIL','MAIO','JUNHO','JULHO','AGOSTO','SETEMBRO','OUTUBRO','NOVEMBRO','DEZEMBRO'];
@@ -1046,8 +1046,10 @@ function juntarClientes_(req) {
       var base = o.subpasta ? existente_(pa, o.subpasta) : pa; if (!base) return;
       pastasDe_(base).forEach(function (pm) {
         if (!RE_MES_PASTA.test(pm.getName())) return;
-        var fs = arquivosDe_(pm); if (!fs.length) return;
+        var fs = arquivosDe_(pm), sps = pastasDe_(pm); if (!fs.length && !sps.length) return;
         var dpa = filha_(dc, pa.getName()), dsub = d.subpasta ? filha_(dpa, d.subpasta) : dpa, dm = filha_(dsub, pm.getName());
+        // subpastas dentro do mês (ex.: 06.2026/NOME DA EMPRESA/...) vão inteiras
+        sps.forEach(function (sp) { sp.moveTo(dm); tot.movidos++; });
         var mm = pm.getName().split('.'); var mes = mm[1] + '-' + mm[0]; if (tot.meses.indexOf(mes) < 0) tot.meses.push(mes);
         fs.forEach(function (f) {
           var it = dm.getFilesByName(f.getName()), g = null;
