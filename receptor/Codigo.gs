@@ -40,7 +40,7 @@ var CONFIG = {
   GUARDAR_DIAS: 10, GUARDAR_SEMANAS: 0, GUARDAR_MESES: 0   // no máximo 10 dias (um backup por dia; mais velhos que 10 dias são apagados)
 };
 
-var VERSAO = '1.22';
+var VERSAO = '1.23';
 var PASTA_PORTAL = '_PORTAL_DADOS';   // resumos fiscais (JSON) e versão do agente
 var MESES = ['JANEIRO','FEVEREIRO','MARCO','ABRIL','MAIO','JUNHO','JULHO','AGOSTO','SETEMBRO','OUTUBRO','NOVEMBRO','DEZEMBRO'];
 var MESES_TXT = ['JANEIRO','FEVEREIRO','MARÇO','ABRIL','MAIO','JUNHO','JULHO','AGOSTO','SETEMBRO','OUTUBRO','NOVEMBRO','DEZEMBRO'];
@@ -183,6 +183,8 @@ function doPost(e) {
       r = comandoResultado_(req);
     } else if (req.acao === 'evento') {
       r = eventos_(req);
+    } else if (req.acao === 'lgpdQuarentena') {
+      r = lgpdQuarentena_(req);
     } else if (req.acao === 'estrutura') {
       r = { ok: true, contabilidades: estrutura_() };
     } else {
@@ -1015,6 +1017,42 @@ function portalSalvarRegime(token, contab, cliente, regime) {
   }
   mudouCfg_();
   return portalAdmin(token);
+}
+
+/* ======================================================================
+   LGPD: XML de outra empresa dentro da pasta de um cliente
+   A auditoria (Supabase, zz-auditoria) abre cada XML e acha os que não são do cliente.
+   Esta ação tira o arquivo da pasta do cliente e guarda em _PORTAL_DADOS/_QUARENTENA_LGPD (pasta privada, nada é apagado).
+   - sem "tirar": o arquivo inteiro é de outra empresa -> vai inteiro para a quarentena
+   - com "tirar" (nomes dos XML dentro do ZIP): monta um ZIP novo só com o que é do cliente, no mesmo lugar,
+     e o original vai para a quarentena
+   Depois apaga o resumo daquele mês (AAAA-MM.json) para o processador refazer sem os XML estranhos.
+   ====================================================================== */
+function lgpdQuarentena_(req) {
+  obrigatorios_(req, ['id', 'contabilidade', 'cliente', 'mes']);
+  var f = DriveApp.getFileById(req.id);
+  var pais = f.getParents(), pai = pais.hasNext() ? pais.next() : null;
+  var q = filha_(filha_(filha_(pastaPortal_('_QUARENTENA_LGPD'), req.contabilidade), req.cliente + (req.subpasta ? ' - ' + req.subpasta : '')), req.mes);
+  var novo = null, ficou = 0;
+  if (req.tirar && req.tirar.length) {
+    if (!pai) throw new Error('arquivo sem pasta');
+    var tirar = {}; req.tirar.forEach(function (n) { tirar[n] = 1; });
+    var blob = f.getBlob(); blob.setContentType('application/zip');
+    var todas = Utilities.unzip(blob), manter = [], tirados = 0;
+    todas.forEach(function (b) { if (tirar[b.getName()]) tirados++; else manter.push(b); });
+    if (tirados !== req.tirar.length) throw new Error('ZIP: esperava tirar ' + req.tirar.length + ' e achei ' + tirados + ' (nada foi mexido)');
+    ficou = manter.length;
+    if (manter.length) novo = pai.createFile(Utilities.zip(manter, f.getName()));
+  }
+  f.setName(f.getName().replace(/(\.[^.]+)?$/, ' (de ' + (req.cliente + '').slice(0, 40) + ')$1'));
+  f.moveTo(q);
+  var resumo = false;
+  try {
+    var p = existente_(existente_(existente_(pastaRaiz_(), PASTA_PORTAL), req.contabilidade), req.cliente);
+    if (p && req.subpasta) p = existente_(p, req.subpasta);
+    if (p) { var it = p.getFilesByName(req.mes + '.json'); while (it.hasNext()) { var j = it.next(); if (!j.isTrashed()) { j.setTrashed(true); resumo = true; } } }
+  } catch (e) { }
+  return { ok: true, quarentena: q.getId(), novo: novo ? novo.getId() : null, ficaram: ficou, resumoApagado: resumo };
 }
 
 /* ======================================================================
