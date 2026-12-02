@@ -464,33 +464,50 @@ function marcarNav(t) { document.querySelectorAll('.nav button').forEach(functio
 
 /* ---------------- tela 1: clientes ---------------- */
 var SEL = {};   // clientes marcados para baixar (índice em DADOS.unidades)
+var LISTA_F = { mes: '', tem: '' };
 function telaLista() {
   marcarNav('clientes'); ATUAL = null; RESUMO = null;
   var contabs = []; DADOS.unidades.forEach(function (u) { if (contabs.indexOf(u.contabilidade) < 0) contabs.push(u.contabilidade); });
+  // meses para o filtro "XML no mês": do mês atual para trás (12 meses) + os que existirem nos clientes
+  var mesesLista = [], d0 = new Date();
+  for (var k = 0; k < 12; k++) { var dk = new Date(d0.getFullYear(), d0.getMonth() - k, 1); mesesLista.push(dk.getFullYear() + '-' + ('0' + (dk.getMonth() + 1)).slice(-2)); }
+  DADOS.unidades.forEach(function (u) { u.meses.forEach(function (m) { if (mesesLista.indexOf(m) < 0) mesesLista.push(m); }); });
+  mesesLista.sort().reverse();
+  if (!LISTA_F.mes) LISTA_F.mes = mesesLista[0];
   var html = '<div class="cab"><div><h1>Clientes</h1><p class="sub">Clique no cliente para ver o resumo fiscal. Marque vários para baixar os XML de uma vez.</p></div></div>' +
     '<div class="filtros">' +
     (contabs.length > 1 ? '<label for="fContab">Contabilidade<select id="fContab"><option value="">Todas</option>' + contabs.map(function (c) { return '<option>' + esc(c) + '</option>'; }).join('') + '</select></label>' : '') +
-    '<label for="fBusca">Buscar cliente<input id="fBusca" type="search" placeholder="Nome do cliente"></label></div>' +
+    '<label for="fBusca">Buscar cliente<input id="fBusca" type="search" placeholder="Nome do cliente"></label>' +
+    '<label for="fMesX">Mês<select id="fMesX">' + mesesLista.map(function (m) { return '<option value="' + m + '"' + (m === LISTA_F.mes ? ' selected' : '') + '>' + esc(nomeMes(m)) + '</option>'; }).join('') + '</select></label>' +
+    '<label for="fTemX">XML no mês<select id="fTemX"><option value="">Todos</option><option value="com"' + (LISTA_F.tem === 'com' ? ' selected' : '') + '>Com XML</option><option value="sem"' + (LISTA_F.tem === 'sem' ? ' selected' : '') + '>Faltando XML</option></select></label>' +
+    '<p class="sub" id="fContaX" style="align-self:end;margin:0 0 8px"></p></div>' +
     '<div id="barraLote" class="card lote hidden"></div>' +
     '<div id="listaCli"></div><div id="progLote"></div>';
   $('tela').innerHTML = html;
   var visiveis = [];
   var desenhar = function () {
     var fc = $('fContab') ? $('fContab').value : '', fb = ($('fBusca').value || '').toUpperCase();
-    visiveis = DADOS.unidades.filter(function (u) { return (!fc || u.contabilidade === fc) && (!fb || rotuloUnid(u).toUpperCase().indexOf(fb) >= 0); });
-    if (!visiveis.length) { $('listaCli').innerHTML = '<div class="card vazio">Nenhum cliente com resumo disponível ainda.</div>'; barraLote(); return; }
+    LISTA_F.mes = $('fMesX').value; LISTA_F.tem = $('fTemX').value;
+    var mx = LISTA_F.mes, tx = LISTA_F.tem;
+    var base = DADOS.unidades.filter(function (u) { return (!fc || u.contabilidade === fc) && (!fb || rotuloUnid(u).toUpperCase().indexOf(fb) >= 0); });
+    var nCom = base.filter(function (u) { return u.meses.indexOf(mx) >= 0; }).length;
+    $('fContaX').innerHTML = esc(nomeMes(mx)) + ': <b style="color:#1a7f4b">' + nCom + ' com XML</b> · <b style="color:var(--bad)">' + (base.length - nCom) + ' faltando</b>';
+    visiveis = base.filter(function (u) { var tem = u.meses.indexOf(mx) >= 0; return !tx || (tx === 'com' ? tem : !tem); });
+    if (!visiveis.length) { $('listaCli').innerHTML = '<div class="card vazio">' + (tx ? 'Nenhum cliente ' + (tx === 'com' ? 'com' : 'faltando') + ' XML em ' + esc(nomeMes(mx)) + ' com estes filtros.' : 'Nenhum cliente com resumo disponível ainda.') + '</div>'; barraLote(); return; }
     var todos = visiveis.every(function (u) { return SEL[DADOS.unidades.indexOf(u)]; });
-    $('listaCli').innerHTML = '<div class="tbl"><table><thead><tr><th class="ck"><input type="checkbox" id="ckTodos" aria-label="Marcar todos"' + (todos ? ' checked' : '') + '></th><th>Contabilidade</th><th>Cliente</th><th>Último mês</th><th>Meses disponíveis</th><th>Último envio</th><th>Situação</th></tr></thead><tbody>' +
+    $('listaCli').innerHTML = '<div class="tbl"><table><thead><tr><th class="ck"><input type="checkbox" id="ckTodos" aria-label="Marcar todos"' + (todos ? ' checked' : '') + '></th><th>Contabilidade</th><th>Cliente</th><th>Último mês</th><th>Meses disponíveis</th><th>XML em ' + esc(nomeMes(mx)) + '</th><th>Último envio</th><th>Situação</th></tr></thead><tbody>' +
       visiveis.map(function (u) {
         var i = DADOS.unidades.indexOf(u), ult = u.meses[0];
         var p = DADOS.painel[norm(u.contabilidade) + '|' + norm(u.cliente + (u.subpasta ? ' / ' + u.subpasta : '')) + '|' + ult] || DADOS.painel[norm(u.contabilidade) + '|' + norm(u.cliente) + '|' + ult] || {};
         return '<tr class="cli" tabindex="0" data-i="' + i + '"><td class="ck"><input type="checkbox" class="ckCli" data-i="' + i + '" aria-label="Marcar ' + esc(rotuloUnid(u)) + '"' + (SEL[i] ? ' checked' : '') + '></td><td>' + esc(u.contabilidade) + '</td><td><b>' + esc(rotuloUnid(u)) + '</b></td><td>' + esc(nomeMes(ult)) + '</td><td class="n">' + u.meses.length +
+          '</td><td>' + (u.meses.indexOf(mx) >= 0 ? '<span class="pill">tem XML</span>' : '<span class="pill bad">faltando</span>') +
           '</td><td>' + (p.ultimoContato ? new Date(p.ultimoContato).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) : '—') + '</td><td>' + pillSituacao(p.situacao) + '</td></tr>';
       }).join('') + '</tbody></table></div>';
     barraLote();
   };
   if ($('fContab')) $('fContab').addEventListener('change', desenhar);
   $('fBusca').addEventListener('input', desenhar);
+  $('fMesX').addEventListener('change', desenhar); $('fTemX').addEventListener('change', desenhar);
   $('listaCli').addEventListener('click', function (ev) {
     if (ev.target.id === 'ckTodos') { var v = ev.target.checked; visiveis.forEach(function (u) { var i = DADOS.unidades.indexOf(u); if (v) SEL[i] = true; else delete SEL[i]; }); desenhar(); return; }
     if (ev.target.classList.contains('ckCli')) { var k = +ev.target.dataset.i; if (ev.target.checked) SEL[k] = true; else delete SEL[k]; barraLote(); return; }
@@ -3151,7 +3168,7 @@ function guiaAuto() {
   }
 
   /* ---------------- calculadoras (SN e LP) ---------------- */
-  window.VERSAO_PORTAL = '1.40';
+  window.VERSAO_PORTAL = '1.41';
   window.BASE_CALC = /(^|\.)github\.io$|^farol\.test$/.test(location.hostname) ? 'calc/' : 'https://cpusiscode.github.io/FAROL.CONTABIL/calc/';
   var CALC_SEL = null;
   function quadro(regime, id) {
