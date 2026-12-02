@@ -40,7 +40,7 @@ var CONFIG = {
   GUARDAR_DIAS: 10, GUARDAR_SEMANAS: 0, GUARDAR_MESES: 0   // no máximo 10 dias (um backup por dia; mais velhos que 10 dias são apagados)
 };
 
-var VERSAO = '1.29';
+var VERSAO = '1.30';
 var PASTA_PORTAL = '_PORTAL_DADOS';   // resumos fiscais (JSON) e versão do agente
 var MESES = ['JANEIRO','FEVEREIRO','MARCO','ABRIL','MAIO','JUNHO','JULHO','AGOSTO','SETEMBRO','OUTUBRO','NOVEMBRO','DEZEMBRO'];
 var MESES_TXT = ['JANEIRO','FEVEREIRO','MARÇO','ABRIL','MAIO','JUNHO','JULHO','AGOSTO','SETEMBRO','OUTUBRO','NOVEMBRO','DEZEMBRO'];
@@ -175,6 +175,8 @@ function doPost(e) {
       r = baixarParte_(req);
     } else if (req.acao === 'servidor') {
       r = servidor_(req);
+    } else if (req.acao === 'lcEstrutura') {
+      r = lcEstrutura_(req);
     } else if (req.acao === 'horario') {
       r = horario_(req);
     } else if (req.acao === 'backupConcluir') {
@@ -1361,6 +1363,15 @@ function horaValida_(v) {
   return ('0' + Number(m[1])).slice(-2) + ':' + m[2];
 }
 function horarioDe_(linha) { return horaValida_(linha[22]) || '00:00'; }
+// BPO: estrutura do banco do LC (só nomes de tabelas/colunas e quantidade de linhas, nenhum dado) para montar a leitura do financeiro
+function lcEstrutura_(req) {
+  obrigatorios_(req, ['contabilidade', 'cliente']);
+  var p = filha_(pastaPortal_('_estrutura_lc'), 'LC');
+  var nome = String(req.contabilidade) + ' - ' + String(req.cliente) + '.json';
+  var txt = JSON.stringify({ recebidoEm: new Date().toISOString(), maquina: req.maquina || '', versao: req.versao || '', banco: req.banco || '', tabelas: req.tabelas || [] });
+  var it = p.getFilesByName(nome); if (it.hasNext()) it.next().setContent(txt); else p.createFile(nome, txt, 'application/json');
+  return { ok: true };
+}
 // o agente pergunta (a cada hora, pelo vigia) em que horário deve rodar
 function horario_(req) {
   obrigatorios_(req, ['contabilidade', 'cliente']);
