@@ -40,7 +40,7 @@ var CONFIG = {
   GUARDAR_DIAS: 10, GUARDAR_SEMANAS: 0, GUARDAR_MESES: 0   // no máximo 10 dias (um backup por dia; mais velhos que 10 dias são apagados)
 };
 
-var VERSAO = '1.30';
+var VERSAO = '1.31';
 var PASTA_PORTAL = '_PORTAL_DADOS';   // resumos fiscais (JSON) e versão do agente
 var MESES = ['JANEIRO','FEVEREIRO','MARCO','ABRIL','MAIO','JUNHO','JULHO','AGOSTO','SETEMBRO','OUTUBRO','NOVEMBRO','DEZEMBRO'];
 var MESES_TXT = ['JANEIRO','FEVEREIRO','MARÇO','ABRIL','MAIO','JUNHO','JULHO','AGOSTO','SETEMBRO','OUTUBRO','NOVEMBRO','DEZEMBRO'];
@@ -707,9 +707,14 @@ function portalParte(token, id, parte) {
     filho = atual; atual = acima; nivel++;
   }
   if (!ok) throw new Error('Sem permissão para este arquivo.');
-  var bytes = arq.getBlob().getBytes();
-  var ini = parte * PARTE, fim = Math.min(bytes.length, ini + PARTE);
-  return Utilities.base64Encode(bytes.slice(ini, fim));
+  // só o pedaço pedido (Range): ZIP acima de 50 MB não abre inteiro no Apps Script
+  var ini = parte * PARTE;
+  var r = UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + encodeURIComponent(id) + '?alt=media&supportsAllDrives=true', {
+    headers: { Authorization: 'Bearer ' + ScriptApp.getOAuthToken(), Range: 'bytes=' + ini + '-' + (ini + PARTE - 1) }, muteHttpExceptions: true });
+  var c = r.getResponseCode();
+  if (c === 416) return '';
+  if (c !== 200 && c !== 206) throw new Error('Drive (download ' + c + ')');
+  return Utilities.base64Encode(r.getContent());
 }
 
 
