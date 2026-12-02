@@ -30,7 +30,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$VERSAO = '2.8'
+$VERSAO = '2.9'
 $BASE = $PSScriptRoot
 if (-not $Config) { $Config = Join-Path $BASE 'config.json' }
 $PASTA_LOG = Join-Path $BASE 'logs'
@@ -1305,6 +1305,35 @@ function Enviar-Grande([string]$url, [string]$arq) {
   } finally { $fs.Dispose() }
 }
 
+# 2.9: horário do envio escolhido no portal (Servidores > Horário do envio). Troca a hora da tarefa principal.
+function Ajustar-Horario([string]$h) {
+  if ($h -notmatch '^([01]\d|2[0-3]):[0-5]\d$') { return }
+  try {
+    if (Get-Command Get-ScheduledTask -ErrorAction SilentlyContinue) {
+      $t = Get-ScheduledTask -TaskName $TAREFA -ErrorAction Stop
+      $tr = @($t.Triggers | Where-Object { $_.StartBoundary })[0]
+      $atual = ''; if ($tr) { try { $atual = ([datetime]::Parse($tr.StartBoundary)).ToString('HH:mm') } catch { } }
+      if ($atual -eq $h) { return }
+      Set-ScheduledTask -TaskName $TAREFA -Trigger (New-ScheduledTaskTrigger -Daily -At $h) | Out-Null
+      Log ("horário do envio: " + $(if ($atual) { $atual } else { '?' }) + " -> $h (escolhido no portal)")
+    } else {
+      $p = Start-Process -FilePath 'schtasks.exe' -ArgumentList ('/Change /TN "' + $TAREFA + '" /ST ' + $h) -WindowStyle Hidden -Wait -PassThru
+      if ($p.ExitCode -eq 0) { Log "horário do envio: $h (escolhido no portal)" }
+    }
+  } catch { Log ('horário do envio: não consegui trocar (' + $_.Exception.Message + ')') }
+}
+# o vigia (a cada 5 min) pergunta o horário uma vez por hora: a troca feita no portal vale no mesmo dia
+function Conferir-Horario {
+  if (-not $EMP0) { return }
+  $arq = Join-Path $BASE 'horario.json'; $st = Ler-Json $arq
+  if ($st.em) { try { if (((Get-Date) - [datetime]::Parse($st.em)).TotalMinutes -lt 60) { return } } catch { } }
+  try {
+    $r = Chamar-Receptor @{ acao = 'horario'; contabilidade = $EMP0.contabilidade; cliente = $EMP0.cliente }
+    if ($r.horario) { Ajustar-Horario ([string]$r.horario) }
+  } catch { }
+  $st.em = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss'); Gravar-Json $arq $st
+}
+
 # Rodada da noite: backup (se ligado no portal) e reinício programado (se ligado e estiver de madrugada)
 function Rotina-Servidor {
   if (-not $EMP0) { return }
@@ -1313,6 +1342,7 @@ function Rotina-Servidor {
   $conf = $null
   try { $conf = Chamar-Receptor @{ acao = 'servidor'; contabilidade = $EMP0.contabilidade; cliente = $EMP0.cliente; maquina = $env:COMPUTERNAME; versao = $VERSAO; banco = $nomeBanco; servico = (Servico-Banco) } }
   catch { Log ('servidor: portal sem as opções de backup ainda (' + $_.Exception.Message + ')'); return }
+  if ($conf.horario) { Ajustar-Horario ([string]$conf.horario) }
   $agora = Get-Date; $h = $agora.Hour
   # janela segura (sem movimento): 21:30 às 04:30. Há clientes que abrem às 05:00 e fecham às 21:00 (horário local do servidor).
   $minDia = $h * 60 + $agora.Minute
@@ -1382,7 +1412,7 @@ function Rotina-Servidor {
 }
 
 # ================================================================= EXECUÇÃO
-if ($Vigia) { try { Rodar-Vigia } catch { Log ("VIGIA: ERRO: " + $_.Exception.Message) }; exit 0 }
+if ($Vigia) { try { Rodar-Vigia } catch { Log ("VIGIA: ERRO: " + $_.Exception.Message) }; try { Conferir-Horario } catch { }; exit 0 }
 if ($Restaurar) {
   if (-not $SenhaBackup) { $SenhaBackup = Read-Host 'Senha dos backups' }
   $sql = [IO.Path]::ChangeExtension($Restaurar, '.sql')

@@ -944,7 +944,8 @@ function desenharServidores() {
           (s.ultimoBackup ? '<span class="sub">' + esc(dataHora(s.ultimoBackup)) + ' · ' + esc(String(s.tamanhoMB).replace('.', ',')) + ' MB</span>' : '') +
           (s.situacao === 'ERRO' && s.mensagem ? '<span class="sub" style="color:var(--bad)">' + esc(s.mensagem) + '</span>' : '') + '</td>' +
         '<td>' + (s.travamentos30 ? '<span class="pill ' + (s.travamentos30 >= 5 ? 'bad' : 'warn') + '">' + s.travamentos30 + '×</span><span class="sub">último ' + esc(haTempo(s.ultimoTravamento)) + '</span>' : '<span class="sub">nenhum</span>') + '</td>' +
-        '<td><label class="chave"><input type="checkbox" data-s="' + i + '" data-k="backup"' + (s.backup ? ' checked' : '') + '>Backup diário</label><br>' +
+        '<td><label class="chave" title="Hora em que o agente envia os XML do dia. Use quando o cliente desliga o computador antes da meia-noite.">Envio às <input type="time" data-h="' + i + '" value="' + esc(s.horario || '00:00') + '" style="width:auto;padding:2px 6px"></label>' + (s.horario && s.horario !== '00:00' ? ' <span class="pill info">' + esc(s.horario) + '</span>' : '') + '<br>' +
+          '<label class="chave"><input type="checkbox" data-s="' + i + '" data-k="backup"' + (s.backup ? ' checked' : '') + '>Backup diário</label><br>' +
           '<label class="chave"><input type="checkbox" data-s="' + i + '" data-k="reiniciar"' + (s.reiniciar ? ' checked' : '') + '>Reiniciar MySQL de madrugada</label>' +
           (s.arquivoId ? '<br><a class="lnk" href="https://drive.google.com/file/d/' + encodeURIComponent(s.arquivoId) + '/view" target="_blank" rel="noopener">baixar o último backup</a>' : '') + '<br>' +
         '<label class="chave"><input type="checkbox" data-s="' + i + '" data-k="remoto"' + (s.remoto ? ' checked' : '') + '>Acesso remoto (RustDesk)</label>' +
@@ -954,6 +955,7 @@ function desenharServidores() {
           [['reiniciar_mysql', 'Reiniciar o MySQL'], ['backup_agora', 'Fazer backup agora'], ['reenviar_mes', 'Reenviar XML de um mês'], ['atualizar_agente', 'Rodar o agente agora'], ['enviar_log', 'Ver o log do agente'], ['info', 'Informações do sistema']]
             .map(function (o) { return '<option value="' + o[0] + '">' + o[1] + '</option>'; }).join('') + '</select><button class="btn sec" type="button" data-run="' + i + '"' + (s.monitorEm ? '' : ' disabled title="precisa do agente 1.7"') + '>Enviar</button></div></td></tr>';
     }).join('') + '</tbody></table></div>' : '<p class="nota">Nenhum servidor ainda. Eles aparecem aqui sozinhos depois da primeira rodada da noite com a versão 1.6 do programa.</p>') +
+    '<p class="nota"><b>Envio às:</b> hora em que o agente manda os XML do dia (padrão 00:00). Se o cliente desliga o computador antes, escolha um horário em que ele ainda esteja ligado (ex.: 18:30). O servidor pega o novo horário em até 1 hora (ou na próxima rodada, nos servidores sem vigia). Se o computador estiver desligado na hora, o envio roda quando ligar. Notas emitidas depois do horário vão no envio do dia seguinte.</p>' +
     '<p class="nota">O vigia testa o MySQL a cada 5 minutos e reinicia sozinho se ele travar (no máximo 3 vezes por hora). O reinício de madrugada só acontece entre 00:00 e 05:59, nunca em horário de movimento. Os backups são criptografados: para abrir é preciso a senha de backup.</p></section>';
   var CMDN = { reiniciar_mysql: 'Reiniciar o MySQL', backup_agora: 'Backup agora', reenviar_mes: 'Reenviar XML', atualizar_agente: 'Rodar o agente', enviar_log: 'Log do agente', info: 'Informações do sistema' };
   html += '<section class="card"><div class="ch"><h2>Comandos enviados</h2><span>o servidor executa em até 10 minutos</span></div>' +
@@ -980,6 +982,18 @@ function desenharServidores() {
       ck.disabled = true;
       chamar('portalSalvarServidor', TOKEN, novo).then(function (r) { SRV = r; desenharServidores(); })
         .catch(function (e) { ck.checked = !ck.checked; ck.disabled = false; alert(e.message); });
+    });
+  });
+  c.querySelectorAll('input[data-h]').forEach(function (inp) {
+    inp.addEventListener('change', function () {
+      var s = L[+inp.dataset.h], h = inp.value || '00:00';
+      if (!/^\d{2}:\d{2}$/.test(h)) return;
+      var hh = +h.slice(0, 2);
+      if (h !== '00:00' && hh >= 5 && hh < 17 && !confirm('Enviar às ' + h + ' em ' + s.cliente + '? Nesse horário o cliente ainda está vendendo: as notas emitidas depois disso só vão no envio do dia seguinte.')) { inp.value = s.horario || '00:00'; return; }
+      inp.disabled = true;
+      chamar('portalSalvarServidor', TOKEN, { contabilidade: s.contabilidade, cliente: s.cliente, backup: s.backup, reiniciar: s.reiniciar, remoto: s.remoto, horario: h })
+        .then(function (r) { SRV = r; desenharServidores(); })
+        .catch(function (e) { inp.disabled = false; inp.value = s.horario || '00:00'; alert(e.message); });
     });
   });
   c.querySelectorAll('[data-cp]').forEach(function (b) { b.addEventListener('click', function () { copiar(b.dataset.cp, b); }); });
@@ -3137,7 +3151,7 @@ function guiaAuto() {
   }
 
   /* ---------------- calculadoras (SN e LP) ---------------- */
-  window.VERSAO_PORTAL = '1.39';
+  window.VERSAO_PORTAL = '1.40';
   window.BASE_CALC = /(^|\.)github\.io$|^farol\.test$/.test(location.hostname) ? 'calc/' : 'https://cpusiscode.github.io/FAROL.CONTABIL/calc/';
   var CALC_SEL = null;
   function quadro(regime, id) {

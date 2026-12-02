@@ -40,7 +40,7 @@ var CONFIG = {
   GUARDAR_DIAS: 10, GUARDAR_SEMANAS: 0, GUARDAR_MESES: 0   // no máximo 10 dias (um backup por dia; mais velhos que 10 dias são apagados)
 };
 
-var VERSAO = '1.28';
+var VERSAO = '1.29';
 var PASTA_PORTAL = '_PORTAL_DADOS';   // resumos fiscais (JSON) e versão do agente
 var MESES = ['JANEIRO','FEVEREIRO','MARCO','ABRIL','MAIO','JUNHO','JULHO','AGOSTO','SETEMBRO','OUTUBRO','NOVEMBRO','DEZEMBRO'];
 var MESES_TXT = ['JANEIRO','FEVEREIRO','MARÇO','ABRIL','MAIO','JUNHO','JULHO','AGOSTO','SETEMBRO','OUTUBRO','NOVEMBRO','DEZEMBRO'];
@@ -175,6 +175,8 @@ function doPost(e) {
       r = baixarParte_(req);
     } else if (req.acao === 'servidor') {
       r = servidor_(req);
+    } else if (req.acao === 'horario') {
+      r = horario_(req);
     } else if (req.acao === 'backupConcluir') {
       r = backupConcluir_(req);
     } else if (req.acao === 'monitor') {
@@ -1316,7 +1318,7 @@ function CORRIGIR_PAINEL() {
    ====================================================================== */
 var CAB_SRV = ['Contabilidade', 'Cliente', 'Máquina', 'Versão', 'Banco', 'Serviço MySQL', 'Fazer backup (S/N)', 'Reiniciar MySQL de madrugada (S/N)',
   'Último contato', 'Último backup OK', 'Tamanho backup (MB)', 'Tamanho banco (MB)', 'Situação backup', 'Mensagem backup', 'Arquivo backup (id)', 'Espaço usado (MB)', 'Último sinal do vigia',
-  'Último monitor', 'Monitor (discos, temperatura...)', 'Acesso remoto (S/N)', 'RustDesk ID', 'RustDesk senha'];
+  'Último monitor', 'Monitor (discos, temperatura...)', 'Acesso remoto (S/N)', 'RustDesk ID', 'RustDesk senha', 'Horário do envio (HH:MM)'];
 var CAB_EVT = ['Data/hora', 'Contabilidade', 'Cliente', 'Máquina', 'Tipo', 'Detalhe', 'Segundos', 'Forçado'];
 
 function pastaBackup_() {
@@ -1351,6 +1353,21 @@ function linhaServidor_(contab, cliente) {
   aba.getRange(lin, 1, 1, nova.length).setValues([nova]);
   return { aba: aba, lin: lin, linha: nova };
 }
+// horário em que o agente roda no servidor do cliente (vazio = meia-noite)
+function horaValida_(v) {
+  if (v instanceof Date) v = Utilities.formatDate(v, Session.getScriptTimeZone(), 'HH:mm');
+  var h = String(v == null ? '' : v).trim(); var m = h.match(/^(\d{1,2}):(\d{2})$/);
+  if (!m || Number(m[1]) > 23 || Number(m[2]) > 59) return '';
+  return ('0' + Number(m[1])).slice(-2) + ':' + m[2];
+}
+function horarioDe_(linha) { return horaValida_(linha[22]) || '00:00'; }
+// o agente pergunta (a cada hora, pelo vigia) em que horário deve rodar
+function horario_(req) {
+  obrigatorios_(req, ['contabilidade', 'cliente']);
+  var d = abaServidores_(planilha_()).getDataRange().getValues();
+  for (var i = 1; i < d.length; i++) if (normal_(d[i][0]) === normal_(req.contabilidade) && normal_(d[i][1]) === normal_(req.cliente)) return { ok: true, horario: horarioDe_(d[i]) };
+  return { ok: true, horario: '00:00' };
+}
 function sn_(v, padrao) { var s = String(v == null ? '' : v).trim().toUpperCase(); if (!s) return padrao; return s === 'S' || s === 'SIM' || s === 'TRUE'; }
 
 // o agente pede as opções no começo da rodada da noite
@@ -1361,12 +1378,12 @@ function servidor_(req) {
     var x = linhaServidor_(req.contabilidade, req.cliente);
     x.aba.getRange(x.lin, 3, 1, 4).setValues([[req.maquina || '', txt_(req.versao), req.banco || '', req.servico || '']]);
     x.aba.getRange(x.lin, 9).setValue(new Date()).setNumberFormat('dd/MM/yyyy HH:mm');
-    var backup = sn_(x.linha[6], true), reiniciar = sn_(x.linha[7], false);
+    var backup = sn_(x.linha[6], true), reiniciar = sn_(x.linha[7], false), horario = horarioDe_(x.linha);
   } finally { lock.releaseLock(); }
   var senha = String(segredo_('SENHA_BACKUP') || '');
   if (!senha || /^TROQUE/.test(senha)) { backup = false; senha = ''; }   // sem senha definida: não faz backup
   var bpo = null; try { bpo = bpoDoAgente_(req.contabilidade, req.cliente); } catch (e) { }
-  return { ok: true, backup: backup, reiniciar: reiniciar, senhaBackup: senha, bpo: bpo };
+  return { ok: true, backup: backup, reiniciar: reiniciar, senhaBackup: senha, bpo: bpo, horario: horario };
 }
 
 function backupConcluir_(req) {
@@ -1466,7 +1483,7 @@ function portalServidores(token) {
       backup: sn_(d[i][6], true), reiniciar: sn_(d[i][7], false), contato: iso(d[i][8]), ultimoBackup: iso(d[i][9]), tamanhoMB: Number(d[i][10] || 0), bancoMB: Number(d[i][11] || 0),
       situacao: String(d[i][12] || ''), mensagem: String(d[i][13] || ''), arquivoId: String(d[i][14] || ''), espacoMB: Number(d[i][15] || 0), sinal: iso(d[i][16]),
       monitorEm: iso(d[i][17]), monitor: (function () { try { return d[i][18] ? JSON.parse(String(d[i][18])) : null; } catch (e) { return null; } })(),
-      remoto: sn_(d[i][19], false), rdId: String(d[i][20] || ''), rdSenha: String(d[i][21] || ''),
+      remoto: sn_(d[i][19], false), rdId: String(d[i][20] || ''), rdSenha: String(d[i][21] || ''), horario: horarioDe_(d[i]),
       travamentos30: c.n, ultimoTravamento: c.ult ? c.ult.toISOString() : '' });
   }
   var senhaOk = !!segredo_('SENHA_BACKUP');
@@ -1488,6 +1505,11 @@ function portalSalvarServidor(token, s) {
     var x = linhaServidor_(String(s.contabilidade || ''), String(s.cliente || ''));
     x.aba.getRange(x.lin, 7, 1, 2).setValues([[s.backup ? 'S' : 'N', s.reiniciar ? 'S' : 'N']]);
     if (s.remoto !== undefined) { cabSrv_(x.aba); x.aba.getRange(x.lin, 20).setValue(s.remoto ? 'S' : 'N'); }
+    if (s.horario !== undefined) {
+      var h = horaValida_(s.horario); if (s.horario && !h) throw new Error('Horário inválido: use HH:MM (ex.: 18:30).');
+      if (!String(x.aba.getRange(1, 23).getValue())) x.aba.getRange(1, 23).setValue(CAB_SRV[22]).setFontWeight('bold').setBackground('#0f6b55').setFontColor('#ffffff');
+      x.aba.getRange(x.lin, 23).setNumberFormat('@').setValue(h === '00:00' ? '' : h);
+    }
   } finally { lock.releaseLock(); }
   return portalServidores(token);
 }
