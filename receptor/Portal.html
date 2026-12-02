@@ -2179,7 +2179,7 @@ function rotuloEmpresa(c, k) { return k + ' · ' + c; }
 /* ---------- carteira ---------- */
 function telaFinanceiro() {
   marcarNav('financeiro'); ATUAL = null; RESUMO = null;
-  $('tela').innerHTML = '<div class="cab"><div><h1>Financeiro · BPO</h1><p class="sub">Clientes com o serviço de BPO financeiro. Os dados de 2027 começam a chegar em até 24 h depois de ligar o cliente.</p></div><button class="btn sec" type="button" id="fAtual">Atualizar</button></div><p id="fAviso" class="aviso" role="status"></p><div id="fCorpo">' + carregando('Lendo a carteira…') + '</div><dialog id="dlgFin" aria-labelledby="dlgFinTit"></dialog>';
+  $('tela').innerHTML = '<div class="cab"><div><h1>Financeiro · BPO</h1><p class="sub">Clientes com o serviço de BPO financeiro. Os lançamentos vêm do OFX dos bancos, dos comprovantes e do que o operador lança aqui (contas a pagar e a receber do LC: em preparação).</p></div><button class="btn sec" type="button" id="fAtual">Atualizar</button></div><p id="fAviso" class="aviso" role="status"></p><div id="fCorpo">' + carregando('Lendo a carteira…') + '</div><dialog id="dlgFin" aria-labelledby="dlgFinTit"></dialog>';
   $('fAtual').addEventListener('click', function () { FIN = null; telaFinanceiro(); });
   (FIN ? Promise.resolve(FIN) : chamar('portalFinCarteira', TOKEN)).then(function (r) { FIN = r; desenharCarteira(); })
     .catch(function (e) { $('fCorpo').innerHTML = '<div class="card erro">' + esc(e.message) + '</div>'; });
@@ -3166,7 +3166,7 @@ function guiaAuto() {
   }
 
   /* ---------------- calculadoras (SN e LP) ---------------- */
-  window.VERSAO_PORTAL = '1.41';
+  window.VERSAO_PORTAL = '1.42';
   window.BASE_CALC = /(^|\.)github\.io$|^farol\.test$/.test(location.hostname) ? 'calc/' : 'https://cpusiscode.github.io/FAROL.CONTABIL/calc/';
   var CALC_SEL = null;
   function quadro(regime, id) {
