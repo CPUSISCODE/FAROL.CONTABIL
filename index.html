@@ -1069,8 +1069,12 @@ function desenharPainel() {
   var porCli = {};
   mesesRbt.forEach(function (m) { indDoMes(m).forEach(function (x) { var c = porCli[x.ck] = porCli[x.ck] || { x: x, rbt: 0, meses: 0, vendas: {} }; c.rbt += x.vendasLiq; c.meses++; c.vendas[m] = x.vendas; if (m === mes) c.x = x; }); });
   // ---- números do topo
-  var fat = soma(lista, 'vendas'), fatAnt = soma(ant, 'vendas');
-  var varFat = fatAnt ? 100 * (fat - fatAnt) / fatAnt : null;
+  var fat = soma(lista, 'vendas');
+  // variação só com os clientes que têm XML nos DOIS meses (cliente novo ou mês ainda sem XML não infla nem derruba a %)
+  var antPor = {}; ant.forEach(function (x) { antPor[x.ck] = x; });
+  var comuns = lista.filter(function (x) { return antPor[x.ck]; });
+  var fatC = soma(comuns, 'vendas'), fatAntC = soma(comuns.map(function (x) { return antPor[x.ck]; }), 'vendas');
+  var varFat = (comuns.length && fatAntC) ? 100 * (fatC - fatAntC) / fatAntC : null;
   var comDados = {}; lista.forEach(function (x) { comDados[x.ck] = x; });
   var semXmlMes = unids.filter(function (u) { return !comDados[chaveUnid(u.contabilidade, rotuloPainel(u))] && u.meses.some(function (m) { return m < mes; }); });
   var comPend = lista.filter(function (x) { return x.problemas > 0; });
@@ -1105,7 +1109,7 @@ function desenharPainel() {
   // ---- desenho
   var temFalha = lista.some(function (x) { return x.falhas > 0; });
   var html = '<div class="kpis kpis4">' +
-    kpi2('Faturamento dos clientes', mi(fat), 'vendas de ' + nomeMes(mes) + ' · ' + lista.length + ' clientes', varFat == null ? null : [(varFat >= 0 ? '+' : '') + varFat.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%', varFat >= 0 ? 'up' : 'dn']) +
+    kpi2('Faturamento dos clientes', mi(fat), 'vendas de ' + nomeMes(mes) + ' · ' + lista.length + ' de ' + unids.length + ' clientes com XML' + (varFat == null ? '' : ' · % comparando os mesmos ' + comuns.length + ' clientes com ' + nomeMes(mesAnterior(mes))), varFat == null ? null : [(varFat >= 0 ? '+' : '') + varFat.toLocaleString('pt-BR', { maximumFractionDigits: 1 }) + '%', varFat >= 0 ? 'up' : 'dn']) +
     kpi2('Prontos para fechar', prontos.length + ' de ' + (lista.length + semXmlMes.length), 'XML completos e sem pendência', null, 'ok') +
     kpi2('Receitas a segregar no DAS', mi(segMono + segSt), 'monofásico ' + mi(segMono) + ' · ICMS ST ' + mi(segSt), null, 'ok') +
     kpi2('Alertas', int(alertas.length), alertas.length ? alertas.filter(function (a) { return a.n >= 2; }).length + ' urgente(s) · ' + alertas.filter(function (a) { return a.n < 2; }).length + ' para verificar' : 'nada fora do normal', null, alertas.length ? 'bad' : 'ok') +
@@ -3168,7 +3172,7 @@ function guiaAuto() {
   }
 
   /* ---------------- calculadoras (SN e LP) ---------------- */
-  window.VERSAO_PORTAL = '1.42';
+  window.VERSAO_PORTAL = '1.43';
   window.BASE_CALC = /(^|\.)github\.io$|^farol\.test$/.test(location.hostname) ? 'calc/' : 'https://cpusiscode.github.io/FAROL.CONTABIL/calc/';
   var CALC_SEL = null;
   function quadro(regime, id) {
