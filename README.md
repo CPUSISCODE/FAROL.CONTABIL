@@ -90,8 +90,24 @@ Liberado **só para a equipe CPUSIS** (perfis admin e cpusis); os demais veem a 
   A senha que o colaborador cria no primeiro acesso segue `senhaValida`: pelo menos 6 caracteres, com letra, número e um caractere especial.
 - **Banco** (`20261203_0015_rh.sql`): `rh_empresas`, `rh_escalas`, `rh_colaboradores`, `rh_biometria` (só o vetor do rosto), `rh_marcacoes`
   (imutáveis por gatilho; NSR por empresa em `rh_nsr`; hash encadeado), `rh_ajustes` (tratamento de ponto), `rh_feriados` (nacionais 2026–2027), `rh_fechamentos`.
-- **Próximas etapas:** app de ponto do funcionário (celular/tablet/PC, rosto com prova de vida, GPS, comprovante PAdES), painel do dia,
-  ocorrências e banco de horas, fechamento do mês com AFD e AEJ (CAdES). O ponto só vale como oficial depois do registro do programa no INPI.
+- **Farol Ponto — app do colaborador (`ponto/`, versão 1.0, portal 1.54):** página instalável (PWA) em https://cpusiscode.github.io/FAROL.CONTABIL/ponto/ —
+  no celular, "Adicionar à tela inicial"; não precisa de loja. Login = CPF + senha do WhatsApp; no primeiro acesso: troca de senha, termo da biometria (LGPD)
+  e cadastro do rosto (3 capturas) ou, para quem recusar, PIN de 4 a 6 números. Bater ponto: câmera com **prova de vida** (virar o rosto para os dois lados e olhar de frente),
+  GPS conferido com a geocerca da empresa, origem app/tablet/pc; devolve o **comprovante** (NSR, empregador, CNPJ, trabalhador, data e hora, código de verificação).
+  Reconhecimento facial no aparelho com `@vladmandic/face-api` 1.7.15 (MIT, em `ponto/vendor/`, modelos guardados no aparelho pelo `sw.js`); o servidor recebe só o vetor de 128 números
+  e compara com o cadastrado (distância ≤ 0,5). API: `acao: 'ponto'` (`supabase/functions/farol/ponto.ts`), sessão própria em `rh_sessoes` (token guardado só como SHA-256, 30 dias).
+- **Pendências e justificativas:** todo dia com menos batidas que a escala (ex.: 3 de 4) fica **incompleto** e dia de trabalho sem batida fica **ausente** (`apurarDiaPonto`, em `rh.ts`).
+  Pendência **não trava o fechamento da folha**, mas aparece para o colaborador (aba Pendências do app, últimos 45 dias) e para o RH até ser justificada e decidida.
+  O colaborador pede pelo app: **batida esquecida** (horário de cada batida que faltou), **atestado médico** (período de até 30 dias + foto ou PDF obrigatório, a foto é reduzida no celular),
+  **falta justificada** (documento opcional) e **desconsiderar batida errada**. Pedido até 90 dias depois.
+- **Decisão do gestor (portal, aba Batidas e ajustes):** lista de solicitações (aguardando / todas) com anexo, Aceitar / Recusar (recusa exige motivo, que o colaborador vê),
+  histórico de cada protocolo, grade do mês colaborador × dia com a situação apurada, e **Lançar ajuste (RH)** para documento entregue em papel (já entra aceito, com o login de quem lançou).
+- **Prova para a Justiça do Trabalho** (`20261203_0018_rh_ponto.sql`): cada solicitação ganha protocolo `AJ<ano>-<000000>`; `rh_ajustes` não pode ser apagada e só muda uma vez
+  (pendente → aceita, recusada ou cancelada, só os campos da decisão); `rh_ajustes_log` é só de inclusão (pedido com tipo, datas, motivo, nome e SHA-256 do anexo, IP; decisão com quem, quando e observação);
+  anexos no armazenamento privado `rh-anexos` (abertos pelo RH por link temporário de 5 minutos); batidas originais nunca mudam (correção = ajuste aceito).
+  Marcações por `rh_registrar_marcacao`: NSR sequencial por empresa e hash encadeado `sha256(anterior|nsr|empresa|colaborador|hora UTC)`.
+- **Próximas etapas:** assinatura PAdES do comprovante, painel do dia, banco de horas, fechamento do mês com AFD e AEJ (CAdES), modo quiosque (um tablet para todos).
+  O ponto só vale como oficial depois do registro do programa no INPI (o comprovante mostra "INPI: em registro").
 
 ## Pendências concluídas à mão e clientes sem informação do mês (26/11/2026)
 

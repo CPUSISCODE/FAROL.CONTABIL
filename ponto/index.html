@@ -1,0 +1,695 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; connect-src 'self' https://cidvuirvojpsmukfxpll.supabase.co; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f6b55">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Farol Ponto">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icone-192.png">
+<link rel="apple-touch-icon" href="icone-192.png">
+<title>Farol Ponto</title>
+<style>
+:root { --cor: #0f6b55; --cor2: #0b5242; --fundo: #f3f5f4; --cartao: #fff; --txt: #17211e; --fraco: #5f6f69; --linha: #dfe5e2; --ok: #16794f; --alerta: #b45309; --erro: #b42318; --azul: #1d4ed8; --amarelo: #fff6dd; }
+@media (prefers-color-scheme: dark) { :root { --cor: #4cc29c; --cor2: #2f9c7a; --fundo: #0f1513; --cartao: #18211e; --txt: #e7efec; --fraco: #9aaba5; --linha: #2a3632; --ok: #4cc29c; --alerta: #f0a94a; --erro: #f07067; --azul: #7aa2ff; --amarelo: #2b2614; } }
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--fundo); color: var(--txt); font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; -webkit-tap-highlight-color: transparent; }
+button, input, select, textarea { font: inherit; color: inherit; }
+.topo { background: var(--cor); color: #fff; padding: calc(10px + env(safe-area-inset-top)) 16px 12px; display: flex; align-items: center; gap: 10px; position: sticky; top: 0; z-index: 5; }
+@media (prefers-color-scheme: dark) { .topo { background: #123a30; } }
+.topo img { width: 34px; height: 34px; border-radius: 9px; }
+.topo .t1 { font-weight: 700; font-size: 17px; line-height: 1.1; }
+.topo .t2 { font-size: 12.5px; opacity: .85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 62vw; }
+.topo .sair { margin-left: auto; background: rgba(255,255,255,.15); border: 0; color: #fff; padding: 7px 12px; border-radius: 9px; cursor: pointer; font-size: 14px; }
+main { max-width: 560px; margin: 0 auto; padding: 14px 14px calc(90px + env(safe-area-inset-bottom)); }
+.cartao { background: var(--cartao); border: 1px solid var(--linha); border-radius: 16px; padding: 16px; margin-bottom: 12px; }
+h1 { font-size: 22px; margin: 4px 0 4px; } h2 { font-size: 17px; margin: 0 0 8px; } h3 { font-size: 15px; margin: 0 0 6px; }
+.fraco { color: var(--fraco); font-size: 14px; }
+label { display: block; font-size: 14px; color: var(--fraco); margin: 10px 0 4px; }
+input, select, textarea { width: 100%; padding: 12px 13px; border: 1px solid var(--linha); border-radius: 11px; background: var(--fundo); outline: none; }
+input:focus, select:focus, textarea:focus { border-color: var(--cor); }
+textarea { min-height: 80px; resize: vertical; }
+.btn { display: block; width: 100%; border: 0; border-radius: 12px; padding: 14px; font-weight: 700; cursor: pointer; background: var(--cor); color: #fff; margin-top: 14px; font-size: 16px; }
+@media (prefers-color-scheme: dark) { .btn { color: #06231b; } }
+.btn.sec { background: transparent; color: var(--cor); border: 1.5px solid var(--cor); }
+.btn.peq { display: inline-block; width: auto; padding: 8px 13px; font-size: 14px; margin: 0; }
+.btn:disabled { opacity: .5; cursor: default; }
+.btn.grande { padding: 22px 14px; font-size: 20px; border-radius: 18px; box-shadow: 0 6px 18px rgba(15,107,85,.25); }
+.msg { padding: 11px 13px; border-radius: 11px; margin-top: 12px; font-size: 14.5px; display: none; }
+.msg.erro { display: block; background: rgba(180,35,24,.1); color: var(--erro); }
+.msg.ok { display: block; background: rgba(22,121,79,.1); color: var(--ok); }
+.relogio { font-size: 46px; font-weight: 800; letter-spacing: -1px; font-variant-numeric: tabular-nums; line-height: 1; }
+.chips { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+.chip { border: 1px solid var(--linha); border-radius: 10px; padding: 6px 10px; font-size: 14px; background: var(--fundo); cursor: pointer; }
+.chip b { display: block; font-size: 17px; font-variant-numeric: tabular-nums; }
+.chip.vazio { opacity: .5; cursor: default; border-style: dashed; }
+.etq { display: inline-block; font-size: 12.5px; font-weight: 700; padding: 3px 8px; border-radius: 99px; white-space: nowrap; }
+.etq.pendente, .etq.ausente, .etq.incompleto { background: rgba(180,35,24,.12); color: var(--erro); }
+.etq.aguardando { background: rgba(180,83,9,.13); color: var(--alerta); }
+.etq.aprovado, .etq.ok, .etq.justificado { background: rgba(22,121,79,.12); color: var(--ok); }
+.etq.recusado { background: rgba(180,35,24,.12); color: var(--erro); }
+.etq.cancelado, .etq.folga, .etq.futuro, .etq.fora { background: var(--fundo); color: var(--fraco); border: 1px solid var(--linha); }
+.etq.em_andamento { background: rgba(29,78,216,.12); color: var(--azul); }
+.item { display: flex; gap: 10px; align-items: center; padding: 11px 0; border-top: 1px solid var(--linha); }
+.item:first-child { border-top: 0; }
+.item .corpo { flex: 1; min-width: 0; }
+.item .corpo .fraco { font-size: 13.5px; }
+.aviso { background: var(--amarelo); border: 1px solid rgba(180,83,9,.3); border-radius: 12px; padding: 12px; font-size: 14.5px; }
+.abas { position: fixed; left: 0; right: 0; bottom: 0; background: var(--cartao); border-top: 1px solid var(--linha); display: flex; padding: 6px 4px calc(6px + env(safe-area-inset-bottom)); z-index: 6; }
+.abas button { flex: 1; background: none; border: 0; padding: 6px 2px; font-size: 12px; color: var(--fraco); cursor: pointer; position: relative; }
+.abas button svg { display: block; margin: 0 auto 2px; width: 24px; height: 24px; }
+.abas button.on { color: var(--cor); font-weight: 700; }
+.abas .bolinha { position: absolute; top: 2px; left: 55%; background: var(--erro); color: #fff; border-radius: 99px; font-size: 11px; padding: 0 6px; font-weight: 700; }
+.camera { position: relative; border-radius: 18px; overflow: hidden; background: #000; aspect-ratio: 3/4; max-height: 62vh; margin: 0 auto; }
+.camera video { width: 100%; height: 100%; object-fit: cover; transform: scaleX(-1); display: block; }
+.camera .moldura { position: absolute; inset: 12% 16%; border: 3px dashed rgba(255,255,255,.6); border-radius: 50%; transition: border-color .2s; }
+.camera .moldura.ok { border-color: #4cc29c; border-style: solid; }
+.camera .dica { position: absolute; left: 0; right: 0; bottom: 0; padding: 14px; background: linear-gradient(transparent, rgba(0,0,0,.75)); color: #fff; text-align: center; font-weight: 700; font-size: 18px; }
+.passos { display: flex; gap: 6px; justify-content: center; margin: 10px 0 0; }
+.passos i { width: 10px; height: 10px; border-radius: 99px; background: var(--linha); }
+.passos i.on { background: var(--cor); }
+.pin { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 12px; }
+.pin button { padding: 18px 0; font-size: 24px; font-weight: 700; border-radius: 14px; border: 1px solid var(--linha); background: var(--cartao); cursor: pointer; }
+.pinvis { display: flex; justify-content: center; gap: 12px; margin: 14px 0 4px; }
+.pinvis i { width: 16px; height: 16px; border-radius: 99px; border: 2px solid var(--cor); }
+.pinvis i.on { background: var(--cor); }
+.comp { border: 2px solid var(--txt); border-radius: 12px; padding: 14px; font-size: 14.5px; }
+.comp .lin { display: flex; justify-content: space-between; gap: 10px; padding: 4px 0; border-bottom: 1px dotted var(--linha); }
+.comp .lin span:first-child { color: var(--fraco); }
+.comp .lin span:last-child { text-align: right; font-weight: 600; word-break: break-word; }
+.comp .hora { font-size: 40px; font-weight: 800; text-align: center; margin: 6px 0; font-variant-numeric: tabular-nums; }
+.tab { width: 100%; border-collapse: collapse; font-size: 13.5px; }
+.tab td, .tab th { padding: 8px 4px; border-top: 1px solid var(--linha); text-align: left; vertical-align: top; }
+.tab th { color: var(--fraco); font-weight: 600; font-size: 12.5px; border-top: 0; }
+.tab tr.clic { cursor: pointer; }
+.fundo { position: fixed; inset: 0; background: rgba(0,0,0,.45); z-index: 20; display: flex; align-items: flex-end; justify-content: center; }
+.folha { background: var(--cartao); width: 100%; max-width: 560px; max-height: 92vh; overflow: auto; border-radius: 20px 20px 0 0; padding: 18px 16px calc(18px + env(safe-area-inset-bottom)); }
+.opcoes { display: grid; gap: 8px; margin-top: 8px; }
+.opcao { display: flex; gap: 10px; align-items: flex-start; border: 1.5px solid var(--linha); border-radius: 12px; padding: 12px; cursor: pointer; background: var(--fundo); text-align: left; width: 100%; }
+.opcao.on { border-color: var(--cor); background: rgba(15,107,85,.07); }
+.opcao b { display: block; }
+.opcao input { width: auto; flex: none; margin: 4px 0 0; accent-color: var(--cor); }
+.linha2 { display: flex; gap: 10px; } .linha2 > * { flex: 1; }
+.slot { display: flex; align-items: center; gap: 10px; padding: 6px 0; }
+.slot input[type=checkbox] { width: 22px; height: 22px; flex: none; }
+.slot input[type=time] { width: 130px; flex: none; }
+.tempo { border-left: 2px solid var(--linha); margin: 6px 0 0 8px; padding-left: 14px; }
+.tempo div { position: relative; padding: 0 0 12px; }
+.tempo div::before { content: ''; position: absolute; left: -21px; top: 5px; width: 12px; height: 12px; border-radius: 99px; background: var(--cor); }
+.carregando { text-align: center; padding: 30px 0; color: var(--fraco); }
+.girar { width: 28px; height: 28px; border: 3px solid var(--linha); border-top-color: var(--cor); border-radius: 99px; animation: g 0.9s linear infinite; margin: 0 auto 10px; }
+@keyframes g { to { transform: rotate(360deg); } }
+.instalar { display: none; }
+.oculto { display: none !important; }
+.termo { white-space: pre-wrap; font-size: 14px; max-height: 42vh; overflow: auto; background: var(--fundo); border: 1px solid var(--linha); border-radius: 12px; padding: 12px; }
+@media print {
+  body * { visibility: hidden; }
+  #imprimir, #imprimir * { visibility: visible; }
+  #imprimir { position: absolute; left: 0; top: 0; width: 100%; color: #000; }
+  .topo, .abas { display: none; }
+}
+</style>
+</head>
+<body>
+<div class="topo">
+  <img src="icone-192.png" alt="">
+  <div><div class="t1">Farol Ponto</div><div class="t2" id="topoEmpresa">Cem Por Um Sistemas</div></div>
+  <button class="sair oculto" id="btSair" type="button">Sair</button>
+</div>
+<main id="tela"><div class="carregando"><div class="girar"></div>Abrindo…</div></main>
+<nav class="abas oculto" id="abas">
+  <button type="button" data-aba="inicio"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>Ponto</button>
+  <button type="button" data-aba="pendencias"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 9v4m0 4h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/></svg>Pendências<span class="bolinha oculto" id="bolPend"></span></button>
+  <button type="button" data-aba="solicitacoes"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2M9 5a2 2 0 0 0 2 2h2a2 2 0 0 0 2-2M9 5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2m-6 9 2 2 4-4"/></svg>Solicitações</button>
+  <button type="button" data-aba="espelho"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>Meu mês</button>
+</nav>
+
+<script src="vendor/face-api.js" defer></script>
+<script>
+'use strict';
+/* ================= Farol Ponto — app do colaborador (Cem Por Um Sistemas) ================= */
+var API = 'https://cidvuirvojpsmukfxpll.supabase.co/functions/v1/farol';
+var VERSAO_PONTO = '1.0';
+var S = { token: '', perfil: null, senhaLogin: '', hoje: null, aba: 'inicio', mes: '', stream: null, modelos: null, instalar: null };
+var NOMES = ['Entrada', 'Saída para o intervalo', 'Volta do intervalo', 'Saída'];
+var TIPOS = { inclusao: 'Batida esquecida', atestado: 'Atestado médico', falta_justificada: 'Falta justificada', desconsiderar: 'Desconsiderar batida errada', abono: 'Abono', folga: 'Folga compensatória', ferias: 'Férias' };
+var SIT = { ok: 'Completo', incompleto: 'Incompleto', ausente: 'Sem batidas', justificado: 'Justificado', aguardando: 'Aguardando gestor', folga: 'Folga', em_andamento: 'Hoje', futuro: '—', fora: '—',
+  pendente: 'Aguardando gestor', aprovado: 'Aceita', recusado: 'Recusada', cancelado: 'Cancelada' };
+var SEMANA = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
+var MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+
+function $(id) { return document.getElementById(id); }
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function guardar(k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} }
+function ler(k) { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } }
+function br(iso) { return iso ? iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/' + iso.slice(0, 4) : ''; }
+function brCurto(iso) { var d = new Date(iso + 'T12:00:00Z'); return SEMANA[d.getUTCDay()] + ' ' + iso.slice(8, 10) + '/' + iso.slice(5, 7); }
+function dataHora(ts) { if (!ts) return ''; var d = new Date(ts); return d.toLocaleDateString('pt-BR') + ' ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); }
+function previstoTxt(p) { if (!p || !p.trabalha) return 'Folga'; return [p.e1 && p.s1 ? p.e1 + '–' + p.s1 : '', p.e2 && p.s2 ? p.e2 + '–' + p.s2 : ''].filter(Boolean).join(' · ') || 'Trabalho'; }
+function etq(st, txt) { return '<span class="etq ' + esc(st) + '">' + esc(txt || SIT[st] || st) + '</span>'; }
+function mascaraCpf(v) { v = v.replace(/\D/g, '').slice(0, 11); return v.replace(/^(\d{3})(\d)/, '$1.$2').replace(/^(\d{3})\.(\d{3})(\d)/, '$1.$2.$3').replace(/\.(\d{3})(\d)/, '.$1-$2'); }
+function origem() { var toque = 'ontouchstart' in window || navigator.maxTouchPoints > 0; if (!toque) return 'pc'; return Math.min(screen.width, screen.height) >= 600 ? 'tablet' : 'app'; }
+function aparelho() { var u = navigator.userAgent; var m = /\(([^)]+)\)/.exec(u); return (origem() + ' · ' + (m ? m[1] : u)).slice(0, 118); }
+
+/* ---------------- API ---------------- */
+function api(fn) {
+  var args = Array.prototype.slice.call(arguments, 1);
+  if (fn !== 'pontoLogin') args.unshift(S.token);
+  return fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ acao: 'ponto', fn: fn, args: args }) })
+    .then(function (r) { return r.json(); }, function () { throw new Error('Sem conexão com a internet. O ponto precisa de internet para ser registrado.'); })
+    .then(function (j) {
+      if (!j || !j.ok) {
+        var e = (j && j.erro) || 'Erro inesperado.';
+        if (e === 'SESSAO_EXPIRADA') { sair(true); throw new Error('Sua sessão terminou. Entre de novo.'); }
+        throw new Error(e);
+      }
+      return j.r;
+    });
+}
+function mensagem(id, txt, tipo) { var m = $(id); if (!m) return; m.className = 'msg ' + (txt ? (tipo || 'erro') : ''); m.textContent = txt || ''; }
+function ocupado(bt, sim, txt) { if (!bt) return; if (sim) { bt.dataset.t = bt.textContent; bt.textContent = txt || 'Aguarde…'; bt.disabled = true; } else { bt.textContent = bt.dataset.t || bt.textContent; bt.disabled = false; } }
+
+/* ---------------- início ---------------- */
+function iniciar() {
+  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(function () {});
+  window.addEventListener('beforeinstallprompt', function (e) { e.preventDefault(); S.instalar = e; var b = $('btInstalar'); if (b) b.style.display = 'block'; });
+  $('btSair').onclick = function () { if (confirm('Sair do Farol Ponto neste aparelho?')) sair(); };
+  Array.prototype.forEach.call(document.querySelectorAll('.abas button'), function (b) { b.onclick = function () { pararCamera(); irAba(b.dataset.aba); }; });
+  setInterval(function () { var r = $('relogio'); if (r) r.textContent = new Date().toLocaleTimeString('pt-BR'); }, 1000);
+  S.token = ler('farol_ponto_token');
+  if (!S.token) return telaLogin();
+  api('pontoEu').then(function (p) { S.perfil = p; seguir(); }).catch(function (e) { if (S.token) telaErro(e.message, iniciar); });
+}
+function sair(silencioso) {
+  pararCamera();
+  if (!silencioso && S.token) api('pontoSair').catch(function () {});
+  S.token = ''; S.perfil = null; S.hoje = null; guardar('farol_ponto_token', null);
+  telaLogin();
+}
+function telaErro(txt, tentar) {
+  $('tela').innerHTML = '<div class="cartao"><h2>Não foi possível abrir</h2><p class="fraco">' + esc(txt) + '</p><button class="btn" id="btTentar">Tentar de novo</button></div>';
+  $('btTentar').onclick = tentar;
+}
+function cabecalho(logado) {
+  $('btSair').classList.toggle('oculto', !logado);
+  $('abas').classList.toggle('oculto', !(logado && S.perfil && S.perfil.etapa === 'pronto'));
+  $('topoEmpresa').textContent = S.perfil ? S.perfil.empresa : 'Cem Por Um Sistemas';
+}
+function seguir() {
+  cabecalho(true);
+  var e = S.perfil.etapa;
+  if (e === 'senha') return telaSenha();
+  if (e === 'termo') return telaTermo();
+  if (e === 'rosto') return telaCadastroRosto();
+  if (e === 'pin') return telaCriarPin();
+  irAba('inicio');
+}
+function irAba(a) {
+  S.aba = a;
+  Array.prototype.forEach.call(document.querySelectorAll('.abas button'), function (b) { b.classList.toggle('on', b.dataset.aba === a); });
+  window.scrollTo(0, 0);
+  if (a === 'inicio') return telaInicio();
+  if (a === 'pendencias') return telaPendencias();
+  if (a === 'solicitacoes') return telaSolicitacoes();
+  if (a === 'espelho') return telaEspelho();
+}
+
+/* ---------------- login ---------------- */
+function ehIOS() { return /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); }
+function instalado() { return window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true; }
+function blocoInstalar() {
+  if (instalado()) return '';
+  var ios = ehIOS();
+  return '<div class="cartao"><h3>Deixe o ponto na tela do celular</h3>' +
+    '<button class="btn sec" id="btInstalar" style="display:none">Instalar o Farol Ponto</button>' +
+    '<p class="fraco" style="margin:8px 0 0">' + (ios
+      ? 'No iPhone (Safari): toque em <b>Compartilhar</b> (o quadrado com a seta) e depois em <b>Adicionar à Tela de Início</b>.'
+      : 'No Android (Chrome): toque nos <b>três pontinhos</b> e depois em <b>Adicionar à tela inicial</b> (ou <b>Instalar app</b>).') +
+    ' O ícone do Farol Ponto aparece junto com os outros aplicativos.</p></div>';
+}
+function telaLogin() {
+  cabecalho(false);
+  $('tela').innerHTML =
+    '<div class="cartao"><h1>Bem-vindo(a)</h1><p class="fraco">Entre com o seu CPF e a senha que o RH enviou pelo WhatsApp.</p>' +
+    '<label for="lCpf">CPF</label><input id="lCpf" inputmode="numeric" autocomplete="username" placeholder="000.000.000-00">' +
+    '<label for="lSenha">Senha</label><input id="lSenha" type="password" autocomplete="current-password">' +
+    '<button class="btn" id="btEntrar">Entrar</button><div class="msg" id="mLogin"></div></div>' + blocoInstalar() +
+    '<p class="fraco" style="text-align:center">Esqueceu a senha? Peça ao RH da empresa uma senha nova.<br>Farol Ponto ' + VERSAO_PONTO + ' · Cem Por Um Sistemas</p>';
+  if (S.instalar) $('btInstalar').style.display = 'block';
+  if ($('btInstalar')) $('btInstalar').onclick = function () { if (S.instalar) { S.instalar.prompt(); S.instalar = null; this.style.display = 'none'; } };
+  var cpf = $('lCpf'); cpf.oninput = function () { cpf.value = mascaraCpf(cpf.value); };
+  $('lSenha').onkeydown = function (e) { if (e.key === 'Enter') entrar(); };
+  $('btEntrar').onclick = entrar;
+}
+function entrar() {
+  var cpf = $('lCpf').value.replace(/\D/g, ''), senha = $('lSenha').value, bt = $('btEntrar');
+  if (cpf.length !== 11) return mensagem('mLogin', 'Digite o CPF completo (11 números).');
+  if (!senha) return mensagem('mLogin', 'Digite a senha.');
+  mensagem('mLogin', ''); ocupado(bt, true, 'Entrando…');
+  api('pontoLogin', cpf, senha, aparelho()).then(function (r) {
+    ocupado(bt, false);
+    if (!r.ok) return mensagem('mLogin', r.erro);
+    S.token = r.token; S.perfil = r.perfil; S.senhaLogin = senha; guardar('farol_ponto_token', r.token);
+    seguir();
+  }).catch(function (e) { ocupado(bt, false); mensagem('mLogin', e.message); });
+}
+
+/* ---------------- primeiro acesso ---------------- */
+function regrasSenha(s) {
+  return [[s.length >= 6, 'pelo menos 6 caracteres'], [/[A-Za-zÀ-ÿ]/.test(s), 'uma letra'], [/\d/.test(s), 'um número'], [/[^A-Za-zÀ-ÿ0-9\s]/.test(s), 'um caractere especial (@ . # ! $)']];
+}
+function telaSenha() {
+  $('tela').innerHTML = '<div class="passos"><i class="on"></i><i></i><i></i></div>' +
+    '<div class="cartao"><h1>Crie a sua senha</h1><p class="fraco">Olá, ' + esc(S.perfil.primeiro) + '! É o seu primeiro acesso: troque a senha que veio pelo WhatsApp por uma que só você saiba.</p>' +
+    (S.senhaLogin ? '' : '<label for="sAtual">Senha atual (a que o RH enviou)</label><input id="sAtual" type="password" autocomplete="current-password">') +
+    '<label for="sNova">Senha nova</label><input id="sNova" type="password" autocomplete="new-password">' +
+    '<div id="sRegras" class="fraco" style="margin-top:6px"></div>' +
+    '<label for="sConf">Repita a senha nova</label><input id="sConf" type="password" autocomplete="new-password">' +
+    '<button class="btn" id="btSenha">Salvar senha</button><div class="msg" id="mSenha"></div></div>';
+  var nova = $('sNova');
+  function mostra() { $('sRegras').innerHTML = 'A senha precisa de: ' + regrasSenha(nova.value).map(function (r) { return '<span style="color:' + (r[0] ? 'var(--ok)' : 'var(--fraco)') + '">' + (r[0] ? '✓ ' : '• ') + r[1] + '</span>'; }).join(' &nbsp;'); }
+  nova.oninput = mostra; mostra();
+  $('btSenha').onclick = function () {
+    var atual = S.senhaLogin || $('sAtual').value, n = nova.value, bt = this;
+    if (regrasSenha(n).some(function (r) { return !r[0]; })) return mensagem('mSenha', 'A senha nova ainda não cumpre todas as regras.');
+    if (n !== $('sConf').value) return mensagem('mSenha', 'As duas senhas novas não são iguais.');
+    ocupado(bt, true);
+    api('pontoTrocarSenha', atual, n).then(function (p) { S.perfil = p; S.senhaLogin = ''; seguir(); })
+      .catch(function (e) { ocupado(bt, false); mensagem('mSenha', e.message); });
+  };
+}
+function telaTermo() {
+  $('tela').innerHTML = '<div class="passos"><i class="on"></i><i class="on"></i><i></i></div>' +
+    '<div class="cartao"><h1>Reconhecimento facial</h1><p class="fraco">Para bater o ponto, o app confere que é você mesmo pela câmera. Leia o termo:</p>' +
+    '<div class="termo">' + esc(S.perfil.termo) + '</div><p class="fraco">Versão do termo: ' + esc(S.perfil.termoVersao) + '</p>' +
+    '<button class="btn" id="btAceito">Li e aceito usar meu rosto</button>' +
+    '<button class="btn sec" id="btRecuso">Não aceito — prefiro usar um PIN</button><div class="msg" id="mTermo"></div></div>';
+  function enviar(aceito, bt) {
+    ocupado(bt, true);
+    api('pontoAceitarTermo', aceito).then(function (p) { S.perfil = p; seguir(); }).catch(function (e) { ocupado(bt, false); mensagem('mTermo', e.message); });
+  }
+  $('btAceito').onclick = function () { enviar(true, this); };
+  $('btRecuso').onclick = function () { if (confirm('Sem o reconhecimento facial você vai bater o ponto com um PIN de 4 a 6 números. Continuar?')) enviar(false, this); };
+}
+
+/* ---------------- câmera e reconhecimento facial ---------------- */
+function carregarModelos() {
+  if (S.modelos) return S.modelos;
+  S.modelos = new Promise(function (ok, falha) {
+    var n = 0;
+    (function espera() {
+      if (window.faceapi) return ok();
+      if (++n > 200) return falha(new Error('Não foi possível carregar o reconhecimento facial. Verifique a internet.'));
+      setTimeout(espera, 100);
+    })();
+  }).then(function () {
+    var dir = 'vendor/modelos';
+    return Promise.all([faceapi.nets.tinyFaceDetector.loadFromUri(dir), faceapi.nets.faceLandmark68Net.loadFromUri(dir), faceapi.nets.faceRecognitionNet.loadFromUri(dir)]);
+  });
+  S.modelos.catch(function () { S.modelos = null; });
+  return S.modelos;
+}
+function abrirCamera(video) {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return Promise.reject(new Error('Este navegador não libera a câmera. Use o Chrome (Android) ou o Safari (iPhone).'));
+  return navigator.mediaDevices.getUserMedia({ video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } }, audio: false })
+    .then(function (st) { S.stream = st; video.srcObject = st; video.setAttribute('playsinline', ''); video.muted = true; return video.play(); })
+    .catch(function (e) {
+      if (e && (e.name === 'NotAllowedError' || e.name === 'SecurityError')) throw new Error('A câmera foi bloqueada. Libere a câmera para este site nas configurações do navegador e tente de novo.');
+      if (e && e.name === 'NotFoundError') throw new Error('Nenhuma câmera encontrada neste aparelho.');
+      throw e;
+    });
+}
+function pararCamera() { if (S.stream) { S.stream.getTracks().forEach(function (t) { t.stop(); }); S.stream = null; } S.cancelar = true; }
+function opcoesDet() { return new faceapi.TinyFaceDetectorOptions({ inputSize: 320, scoreThreshold: 0.5 }); }
+// virada do rosto: posição do nariz entre as bordas do rosto (0,5 = de frente)
+function giro(lm) {
+  var p = lm.positions, esq = p[0].x, dir = p[16].x, nariz = p[30].x;
+  return (nariz - esq) / Math.max(1, dir - esq);
+}
+function blocoCamera(titulo, texto) {
+  return '<div class="cartao"><h2>' + titulo + '</h2><p class="fraco" style="margin-top:0">' + texto + '</p>' +
+    '<div class="camera"><video id="video" autoplay muted playsinline></video><div class="moldura" id="moldura"></div><div class="dica" id="dica">Abrindo a câmera…</div></div>' +
+    '<div class="msg" id="mCam"></div><button class="btn sec" id="btCancelarCam">Cancelar</button></div>';
+}
+function dica(t) { var d = $('dica'); if (d) d.textContent = t; }
+/* capta o rosto com prova de vida: vira para um lado, para o outro e volta de frente.
+   resolve com { descritor (128 números), provaVida: true } */
+function capturarComVida(amostras) {
+  S.cancelar = false;
+  var video = $('video');
+  return Promise.all([carregarModelos(), abrirCamera(video)]).then(function () {
+    return new Promise(function (ok, falha) {
+      var viuA = false, viuB = false, coletados = [], inicio = Date.now();
+      dica('Olhe para a câmera');
+      (function passo() {
+        if (S.cancelar) return falha(new Error('cancelado'));
+        if (Date.now() - inicio > 45000) return falha(new Error('Não conseguimos confirmar o rosto. Procure um lugar com boa luz e tente de novo.'));
+        faceapi.detectSingleFace(video, opcoesDet()).withFaceLandmarks().then(function (r) {
+          var mold = $('moldura');
+          if (!r) { if (mold) mold.classList.remove('ok'); dica('Coloque o rosto dentro do círculo'); return setTimeout(passo, 120); }
+          if (mold) mold.classList.add('ok');
+          var g = giro(r.landmarks);
+          if (!viuA || !viuB) {
+            if (g < 0.36) viuA = true;
+            if (g > 0.64) viuB = true;
+            dica(!viuA && !viuB ? 'Vire o rosto devagar para um lado…' : (!viuA || !viuB) ? 'Agora vire para o outro lado…' : 'Agora olhe de frente');
+            return setTimeout(passo, 80);
+          }
+          if (g < 0.43 || g > 0.57) { dica('Agora olhe de frente para a câmera'); return setTimeout(passo, 80); }
+          dica(amostras > 1 ? 'Segure assim… (' + (coletados.length + 1) + ' de ' + amostras + ')' : 'Segure assim…');
+          return faceapi.detectSingleFace(video, opcoesDet()).withFaceLandmarks().withFaceDescriptor().then(function (d) {
+            if (d && d.detection.score > 0.6) coletados.push(Array.from(d.descriptor).map(function (x) { return Math.round(x * 1e5) / 1e5; }));
+            if (coletados.length >= amostras) { dica('Pronto!'); return ok({ descritores: coletados, provaVida: true }); }
+            setTimeout(passo, 350);
+          });
+        }).catch(function (e) { falha(e); });
+      })();
+    });
+  });
+}
+function telaCadastroRosto() {
+  $('tela').innerHTML = '<div class="passos"><i class="on"></i><i class="on"></i><i class="on"></i></div>' +
+    blocoCamera('Cadastre o seu rosto', 'Fique num lugar claro, sem boné ou óculos escuros. Siga as instruções na tela: vire o rosto devagar para um lado, para o outro e olhe de frente. Guardamos só uma sequência de números do rosto, nunca a foto.') +
+    '<div class="cartao fraco" style="font-size:13.5px">Na primeira vez o celular baixa o reconhecimento facial (cerca de 7 MB). Depois fica guardado no aparelho.</div>';
+  $('btCancelarCam').onclick = function () { pararCamera(); sair(); };
+  capturarComVida(3).then(function (r) {
+    pararCamera(); dica('Salvando…');
+    return api('pontoCadastrarRosto', r.descritores).then(function (p) { S.perfil = p; mensagem('mCam', 'Rosto cadastrado!', 'ok'); setTimeout(seguir, 900); });
+  }).catch(function (e) {
+    pararCamera(); if (e.message === 'cancelado') return;
+    mensagem('mCam', e.message);
+    var b = $('btCancelarCam'); b.textContent = 'Tentar de novo'; b.className = 'btn'; b.onclick = telaCadastroRosto;
+  });
+}
+
+/* ---------------- PIN ---------------- */
+function tecladoPin(alvo, tamanhoMax, aoTerminar) {
+  var v = '';
+  function desenha() { $(alvo + 'Vis').innerHTML = Array.from({ length: Math.max(4, v.length) }, function (_, i) { return '<i class="' + (i < v.length ? 'on' : '') + '"></i>'; }).join(''); }
+  $(alvo).innerHTML = '<div class="pinvis" id="' + alvo + 'Vis"></div><div class="pin">' +
+    ['1', '2', '3', '4', '5', '6', '7', '8', '9', 'apagar', '0', 'ok'].map(function (k) { return '<button type="button" data-k="' + k + '">' + (k === 'apagar' ? '⌫' : k === 'ok' ? '✓' : k) + '</button>'; }).join('') + '</div>';
+  Array.prototype.forEach.call($(alvo).querySelectorAll('button'), function (b) {
+    b.onclick = function () {
+      var k = b.dataset.k;
+      if (k === 'apagar') v = v.slice(0, -1); else if (k === 'ok') { if (v.length >= 4) aoTerminar(v); return; } else if (v.length < tamanhoMax) v += k;
+      desenha();
+    };
+  });
+  desenha();
+  return { limpar: function () { v = ''; desenha(); } };
+}
+function telaCriarPin() {
+  var primeiro = '';
+  $('tela').innerHTML = '<div class="passos"><i class="on"></i><i class="on"></i><i class="on"></i></div><div class="cartao"><h1>Crie o seu PIN</h1>' +
+    '<p class="fraco" id="pinTxt">Escolha de 4 a 6 números para bater o ponto. Não use sequência (1234) nem números repetidos (1111).</p><div id="tecPin"></div><div class="msg" id="mPin"></div></div>';
+  var t = tecladoPin('tecPin', 6, function (v) {
+    if (!primeiro) { primeiro = v; t.limpar(); $('pinTxt').textContent = 'Digite o PIN de novo para confirmar.'; mensagem('mPin', ''); return; }
+    if (v !== primeiro) { primeiro = ''; t.limpar(); $('pinTxt').textContent = 'Escolha de 4 a 6 números.'; return mensagem('mPin', 'Os PINs não são iguais. Comece de novo.'); }
+    api('pontoCriarPin', v).then(function (p) { S.perfil = p; seguir(); }).catch(function (e) { primeiro = ''; t.limpar(); mensagem('mPin', e.message); });
+  });
+}
+
+/* ---------------- tela inicial: bater o ponto ---------------- */
+function carregarHoje() { return api('pontoHoje').then(function (h) { S.hoje = h; S.perfil = h.perfil; marcarPendencias(); return h; }); }
+function marcarPendencias() { var n = S.hoje ? S.hoje.pendencias.length : 0, b = $('bolPend'); if (b) { b.textContent = n; b.classList.toggle('oculto', !n); } }
+function telaInicio() {
+  $('tela').innerHTML = '<div class="carregando"><div class="girar"></div>Carregando o seu dia…</div>';
+  carregarHoje().then(desenhaInicio).catch(function (e) { telaErro(e.message, telaInicio); });
+}
+function desenhaInicio() {
+  var h = S.hoje, p = h.perfil, d = new Date();
+  var antes = p.inicioPonto && h.hoje < p.inicioPonto;
+  var chips = NOMES.map(function (n, i) {
+    var b = h.batidasHoje[i];
+    return b ? '<div class="chip" data-id="' + b.id + '">' + esc(n) + '<b>' + esc(b.hora) + '</b></div>' : '<div class="chip vazio">' + esc(n) + '<b>--:--</b></div>';
+  }).join('') + h.batidasHoje.slice(4).map(function (b) { return '<div class="chip" data-id="' + b.id + '">Extra<b>' + esc(b.hora) + '</b></div>'; }).join('');
+  var pend = h.pendencias.length;
+  $('tela').innerHTML =
+    '<div class="cartao"><div class="fraco">' + esc(d.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long' })) + '</div>' +
+    '<div class="relogio" id="relogio">' + d.toLocaleTimeString('pt-BR') + '</div>' +
+    '<div class="fraco" style="margin-top:6px">Olá, <b>' + esc(p.primeiro) + '</b> · Hoje: ' + esc(previstoTxt(h.previsto)) + (h.escala ? ' · ' + esc(h.escala) : '') + '</div>' +
+    '<div class="chips">' + chips + '</div>' +
+    (antes ? '<div class="aviso" style="margin-top:12px">O seu ponto eletrônico começa em <b>' + br(p.inicioPonto) + '</b>. Até lá não é preciso bater.</div>'
+      : !p.inicioPonto ? '<div class="aviso" style="margin-top:12px">O RH ainda não definiu a data de início do seu ponto.</div>'
+      : '<button class="btn grande" id="btBater">Bater ponto<br><span style="font-size:15px;font-weight:600;opacity:.9">' + esc(h.proxima) + '</span></button>') +
+    '<div class="msg" id="mBater"></div></div>' +
+    (pend ? '<div class="cartao" style="border-color:rgba(180,35,24,.35)"><h2>⚠️ ' + pend + ' dia' + (pend > 1 ? 's' : '') + ' com pendência</h2>' +
+      '<p class="fraco" style="margin:0 0 10px">Faltou batida ou o dia ficou sem ponto. Justifique para o gestor do RH analisar.</p>' +
+      h.pendencias.slice(0, 3).map(linhaPendencia).join('') + (pend > 3 ? '<button class="btn sec" id="btVerPend">Ver todas</button>' : '') + '</div>' : '') +
+    (instalado() ? '' : blocoInstalar());
+  if ($('btInstalar')) { if (S.instalar) $('btInstalar').style.display = 'block'; $('btInstalar').onclick = function () { if (S.instalar) { S.instalar.prompt(); S.instalar = null; this.style.display = 'none'; } }; }
+  if ($('btBater')) $('btBater').onclick = telaBater;
+  if ($('btVerPend')) $('btVerPend').onclick = function () { irAba('pendencias'); };
+  ligarPendencias();
+  Array.prototype.forEach.call(document.querySelectorAll('.chip[data-id]'), function (c) { c.onclick = function () { abrirComprovante(c.dataset.id); }; });
+}
+function pegarLocal() {
+  return new Promise(function (ok) {
+    if (!navigator.geolocation) return ok(null);
+    navigator.geolocation.getCurrentPosition(function (p) { ok({ lat: p.coords.latitude, lng: p.coords.longitude, precisao: Math.round(p.coords.accuracy) }); },
+      function () { ok(null); }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 20000 });
+  });
+}
+function telaBater() {
+  var p = S.perfil, local = pegarLocal();
+  if (p.metodo === 'pin') {
+    $('tela').innerHTML = '<div class="cartao"><h2>Bater ponto · ' + esc(S.hoje.proxima) + '</h2><p class="fraco">Digite o seu PIN.</p><div id="tecBater"></div><div class="msg" id="mCam"></div>' +
+      '<button class="btn sec" id="btCancelarCam">Cancelar</button></div>';
+    $('btCancelarCam').onclick = function () { irAba('inicio'); };
+    var t = tecladoPin('tecBater', 6, function (v) {
+      mensagem('mCam', 'Registrando…', 'ok');
+      local.then(function (l) { return enviarBatida({ pin: v }, l); }).catch(function (e) { t.limpar(); mensagem('mCam', e.message); });
+    });
+    return;
+  }
+  $('tela').innerHTML = blocoCamera('Bater ponto · ' + esc(S.hoje.proxima), 'Vire o rosto devagar para um lado, para o outro e olhe de frente.');
+  $('btCancelarCam').onclick = function () { pararCamera(); irAba('inicio'); };
+  capturarComVida(1).then(function (r) {
+    pararCamera(); dica('Registrando…');
+    return local.then(function (l) { return enviarBatida({ rosto: r.descritores[0], prova_vida: r.provaVida }, l); });
+  }).catch(function (e) {
+    pararCamera(); if (e.message === 'cancelado') return;
+    mensagem('mCam', e.message);
+    var b = $('btCancelarCam'); b.textContent = 'Tentar de novo'; b.className = 'btn'; b.onclick = telaBater;
+    var v = document.createElement('button'); v.className = 'btn sec'; v.textContent = 'Voltar'; v.onclick = function () { irAba('inicio'); }; b.after(v);
+  });
+}
+function enviarBatida(dados, local) {
+  dados.origem = origem(); dados.aparelho = aparelho();
+  if (local) { dados.lat = local.lat; dados.lng = local.lng; dados.precisao = local.precisao; }
+  return api('pontoBater', dados).then(function (c) {
+    if (navigator.vibrate) navigator.vibrate(120);
+    mostrarComprovante(c, true);
+  });
+}
+function abrirComprovante(id) {
+  api('pontoComprovante', Number(id)).then(function (c) { mostrarComprovante(c, false); }).catch(function (e) { alert(e.message); });
+}
+function mostrarComprovante(c, novo) {
+  var linhas = [['Empregador', c.empregador], ['CNPJ', c.cnpj], c.cei_caepf_cno ? ['CEI/CAEPF/CNO', c.cei_caepf_cno] : null, c.local ? ['Local', c.local] : null,
+    ['Trabalhador', c.trabalhador], ['CPF', mascaraCpf(c.cpf || '')], ['Data', c.data], ['NSR', c.nsr], ['Forma', (c.metodo === 'pin' ? 'PIN' : 'Reconhecimento facial') + ' · ' + c.origem],
+    ['Programa (REP-P)', 'Farol Ponto · INPI: ' + c.registro_inpi], ['Código de verificação', String(c.hash || '').slice(0, 32)]].filter(Boolean);
+  $('tela').innerHTML = (novo ? '<div class="msg ok" style="display:block;text-align:center;font-size:17px;margin:0 0 12px">✓ Ponto registrado!</div>' : '') +
+    '<div class="cartao" id="imprimir"><div class="comp"><h3 style="text-align:center">' + esc(c.titulo) + '</h3><div class="hora">' + esc(c.hora) + '</div>' +
+    linhas.map(function (l) { return '<div class="lin"><span>' + esc(l[0]) + '</span><span>' + esc(l[1]) + '</span></div>'; }).join('') + '</div></div>' +
+    '<button class="btn sec" id="btImprimir">Salvar / imprimir comprovante</button><button class="btn" id="btVoltar">Voltar</button>';
+  $('btImprimir').onclick = function () { window.print(); };
+  $('btVoltar').onclick = function () { irAba('inicio'); };
+}
+
+/* ---------------- pendências e justificativas ---------------- */
+function linhaPendencia(d) {
+  return '<div class="item"><div class="corpo"><b>' + esc(brCurto(d.data)) + '</b> ' + etq(d.status) +
+    '<div class="fraco">' + esc(d.msg || '') + '</div></div>' +
+    (d.status === 'aguardando' ? '' : '<button class="btn peq" data-just="' + d.data + '">Justificar</button>') + '</div>';
+}
+function ligarPendencias() {
+  Array.prototype.forEach.call(document.querySelectorAll('[data-just]'), function (b) {
+    b.onclick = function () { var d = ((S.hoje && S.hoje.pendencias) || []).find(function (x) { return x.data === b.dataset.just; }) || (S.diasMes || []).find(function (x) { return x.data === b.dataset.just; }); if (d) justificar(d); };
+  });
+}
+function telaPendencias() {
+  $('tela').innerHTML = '<div class="carregando"><div class="girar"></div>Carregando…</div>';
+  carregarHoje().then(function (h) {
+    var lista = h.pendencias;
+    $('tela').innerHTML = '<div class="cartao"><h2>Pendências</h2><p class="fraco" style="margin-top:0">Dias dos últimos 45 dias com batida faltando ou sem ponto. A pendência não trava o fechamento da folha, mas fica registrada até você justificar e o gestor do RH decidir.</p>' +
+      (lista.length ? lista.map(linhaPendencia).join('') : '<p style="text-align:center;font-size:40px;margin:10px 0 0">✓</p><p style="text-align:center" class="fraco">Nenhuma pendência. Tudo certo!</p>') + '</div>';
+    ligarPendencias();
+  }).catch(function (e) { telaErro(e.message, telaPendencias); });
+}
+function arquivoParaAnexo(arq) {
+  // fotos: reduz no próprio celular (até 1600 px, JPEG) para caber no envio; PDF vai como está (até 1,4 MB)
+  return new Promise(function (ok, falha) {
+    if (!arq) return ok(null);
+    var lerB64 = function (blob, tipo, nome) { var fr = new FileReader(); fr.onload = function () { ok({ nome: nome, tipo: tipo, base64: String(fr.result).split(',')[1], tamanho: blob.size }); }; fr.onerror = function () { falha(new Error('Não foi possível ler o arquivo.')); }; fr.readAsDataURL(blob); };
+    if (arq.type === 'application/pdf') { if (arq.size > 1.4 * 1024 * 1024) return falha(new Error('PDF grande demais (máximo 1,4 MB). Tire uma foto do atestado em vez do PDF.')); return lerB64(arq, 'application/pdf', arq.name); }
+    if (!/^image\//.test(arq.type)) return falha(new Error('Envie uma foto ou um PDF.'));
+    var img = new Image(), url = URL.createObjectURL(arq);
+    img.onload = function () {
+      var max = 1600, w = img.naturalWidth, h = img.naturalHeight, k = Math.min(1, max / Math.max(w, h));
+      var cv = document.createElement('canvas'); cv.width = Math.round(w * k); cv.height = Math.round(h * k);
+      cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height); URL.revokeObjectURL(url);
+      var q = 0.82;
+      (function tenta() {
+        cv.toBlob(function (b) {
+          if (!b) return falha(new Error('Não foi possível preparar a foto.'));
+          if (b.size > 900 * 1024 && q > 0.4) { q -= 0.12; return tenta(); }
+          lerB64(b, 'image/jpeg', (arq.name || 'atestado').replace(/\.[^.]+$/, '') + '.jpg');
+        }, 'image/jpeg', q);
+      })();
+    };
+    img.onerror = function () { URL.revokeObjectURL(url); falha(new Error('Não foi possível abrir a foto (formato não suportado). Tire a foto pela câmera do app.')); };
+    img.src = url;
+  });
+}
+function justificar(d) {
+  // batidas que faltam no dia, com o horário da escala já sugerido
+  var pv = d.previsto || {}, todas = d.esperadas === 2 ? [[0, pv.e1], [3, pv.s1]] : [[0, pv.e1], [1, pv.s1], [2, pv.e2], [3, pv.s2]];
+  var faltam = todas.slice(d.feitas || 0);
+  if (!faltam.length) faltam = [[Math.min(d.feitas || 0, 3), '']];
+  var temBatidas = (d.batidas || []).length > 0;
+  var ops = [];
+  ops.push(['inclusao', 'Esqueci de bater', 'Informe o horário em que você bateria. O gestor confere e aceita ou não.']);
+  if (d.status === 'ausente') {
+    ops.push(['atestado', 'Atestado médico', 'Doença ou acidente. Anexe a foto ou o PDF do atestado.']);
+    ops.push(['falta_justificada', 'Falta justificada', 'Outro motivo (ex.: casamento, falecimento na família, doação de sangue). Pode anexar um documento.']);
+  }
+  if (temBatidas) ops.push(['desconsiderar', 'Bati errado', 'Pedir para desconsiderar uma batida feita por engano.']);
+  var f = document.createElement('div'); f.className = 'fundo';
+  f.innerHTML = '<div class="folha"><h2>Justificar · ' + esc(brCurto(d.data)) + '</h2><p class="fraco" style="margin-top:0">' + esc(d.msg || '') + '</p>' +
+    '<div class="opcoes">' + ops.map(function (o, k) { return '<button type="button" class="opcao' + (k === 0 ? ' on' : '') + '" data-tipo="' + o[0] + '"><input type="radio" name="tipo" ' + (k === 0 ? 'checked' : '') + ' tabindex="-1"><span><b>' + o[1] + '</b><span class="fraco">' + o[2] + '</span></span></button>'; }).join('') + '</div>' +
+    '<div id="jCampos"></div><label for="jMotivo">Explique o que aconteceu</label><textarea id="jMotivo" maxlength="500" placeholder="Ex.: esqueci de bater a saída, saí às 19:30"></textarea>' +
+    '<button class="btn" id="jEnviar">Enviar para o gestor</button><button class="btn sec" id="jFechar">Cancelar</button><div class="msg" id="mJust"></div></div>';
+  document.body.appendChild(f);
+  var tipo = ops[0][0];
+  function campos() {
+    var c = $('jCampos');
+    if (tipo === 'inclusao') {
+      c.innerHTML = '<label>Quais batidas faltaram?</label>' + faltam.map(function (x) {
+        var i = x[0];
+        return '<div class="slot"><input type="checkbox" id="jS' + i + '" checked><label for="jS' + i + '" style="margin:0;flex:1;color:var(--txt)">' + NOMES[i] + '</label><input type="time" id="jH' + i + '" value="' + esc(x[1] || '') + '"></div>';
+      }).join('') + '<p class="fraco" style="margin:4px 0 0">Cada horário vira uma solicitação com protocolo próprio.</p>';
+    } else if (tipo === 'atestado' || tipo === 'falta_justificada') {
+      c.innerHTML = '<div class="linha2"><div><label for="jIni">Primeiro dia</label><input type="date" id="jIni" value="' + d.data + '"></div><div><label for="jFim">Último dia</label><input type="date" id="jFim" value="' + d.data + '"></div></div>' +
+        '<label for="jArq">' + (tipo === 'atestado' ? 'Foto ou PDF do atestado (obrigatório)' : 'Documento (opcional)') + '</label>' +
+        '<input type="file" id="jArq" accept="image/*,application/pdf">' +
+        '<p class="fraco" style="margin:4px 0 0">No celular você pode tirar a foto na hora. O documento fica guardado com um código de verificação (SHA-256).</p>';
+    } else if (tipo === 'desconsiderar') {
+      c.innerHTML = '<label for="jBat">Qual batida foi por engano?</label><select id="jBat">' + (d.batidas || []).map(function (b) { return '<option value="' + b.id + '">' + esc(b.hora) + (b.nsr ? ' · NSR ' + b.nsr : '') + '</option>'; }).join('') + '</select>' +
+        '<p class="fraco" style="margin:4px 0 0">A batida original nunca é apagada: ela só deixa de contar se o gestor aceitar.</p>';
+    }
+  }
+  campos();
+  Array.prototype.forEach.call(f.querySelectorAll('.opcao'), function (b) {
+    b.onclick = function () { Array.prototype.forEach.call(f.querySelectorAll('.opcao'), function (x) { x.classList.toggle('on', x === b); x.querySelector('input').checked = x === b; }); tipo = b.dataset.tipo; campos(); };
+  });
+  $('jFechar').onclick = function () { f.remove(); };
+  $('jEnviar').onclick = function () {
+    var bt = this, motivo = $('jMotivo').value.trim();
+    if (motivo.length < 5) return mensagem('mJust', 'Explique o motivo com algumas palavras.');
+    var pedidos = [];
+    if (tipo === 'inclusao') {
+      faltam.forEach(function (x) { var i = x[0]; if ($('jS' + i).checked) { var h = $('jH' + i).value; pedidos.push({ tipo: 'inclusao', data: d.data, hora: h, motivo: NOMES[i] + ': ' + motivo }); } });
+      if (!pedidos.length) return mensagem('mJust', 'Marque pelo menos uma batida.');
+      if (pedidos.some(function (p) { return !/^\d{2}:\d{2}$/.test(p.hora); })) return mensagem('mJust', 'Preencha o horário de cada batida marcada.');
+    } else if (tipo === 'desconsiderar') {
+      pedidos.push({ tipo: 'desconsiderar', data: d.data, marcacao_id: Number($('jBat').value), motivo: motivo });
+    } else {
+      var ini = $('jIni').value, fim = $('jFim').value || ini, arq = $('jArq').files[0];
+      if (!ini) return mensagem('mJust', 'Informe o primeiro dia.');
+      if (fim < ini) return mensagem('mJust', 'O último dia precisa ser igual ou depois do primeiro.');
+      if (tipo === 'atestado' && !arq) return mensagem('mJust', 'Anexe a foto ou o PDF do atestado.');
+      pedidos.push({ tipo: tipo, data: ini, data_fim: fim, motivo: motivo, _arq: arq });
+    }
+    ocupado(bt, true, 'Enviando…'); mensagem('mJust', '');
+    var protocolos = [];
+    pedidos.reduce(function (cad, p) {
+      return cad.then(function () {
+        return arquivoParaAnexo(p._arq).then(function (ax) { delete p._arq; if (ax) p.anexo = ax; return api('pontoSolicitar', p); }).then(function (r) { protocolos.push(r.protocolo); });
+      });
+    }, Promise.resolve()).then(function () {
+      f.querySelector('.folha').innerHTML = '<h2>✓ Enviado para o gestor</h2><p>Protocolo' + (protocolos.length > 1 ? 's' : '') + ': <b>' + protocolos.join(', ') + '</b></p>' +
+        '<p class="fraco">Você acompanha a resposta em <b>Solicitações</b>. Tudo fica registrado com data, hora e protocolo.</p><button class="btn" id="jOk">Ok</button>';
+      $('jOk').onclick = function () { f.remove(); irAba(S.aba); };
+    }).catch(function (e) {
+      ocupado(bt, false);
+      mensagem('mJust', (protocolos.length ? 'Enviado: ' + protocolos.join(', ') + '. ' : '') + e.message);
+    });
+  };
+}
+
+/* ---------------- solicitações (histórico) ---------------- */
+function telaSolicitacoes() {
+  $('tela').innerHTML = '<div class="carregando"><div class="girar"></div>Carregando…</div>';
+  carregarHoje().then(function (h) {
+    var l = h.solicitacoes || [];
+    $('tela').innerHTML = '<div class="cartao"><h2>Minhas solicitações</h2><p class="fraco" style="margin-top:0">Todo pedido de ajuste tem protocolo e histórico guardado, que não pode ser apagado.</p>' +
+      (l.length ? l.map(function (a) {
+        return '<div class="item" data-sol="' + a.id + '" style="cursor:pointer"><div class="corpo"><b>' + esc(TIPOS[a.tipo] || a.tipo) + '</b> ' + etq(a.status) +
+          '<div class="fraco">' + esc(a.protocolo) + ' · ' + br(a.data) + (a.data_fim && a.data_fim !== a.data ? ' a ' + br(a.data_fim) : '') + (a.hora ? ' · ' + esc(a.hora) : '') + (a.anexo ? ' · 📎' : '') + '</div></div><span class="fraco">›</span></div>';
+      }).join('') : '<p class="fraco" style="text-align:center">Você ainda não fez nenhuma solicitação.</p>') + '</div>';
+    Array.prototype.forEach.call(document.querySelectorAll('[data-sol]'), function (it) {
+      it.onclick = function () { detalheSolicitacao(l.find(function (a) { return String(a.id) === it.dataset.sol; })); };
+    });
+  }).catch(function (e) { telaErro(e.message, telaSolicitacoes); });
+}
+var EVENTOS = { criado: 'Solicitação enviada', aprovado: 'Aceita pelo gestor', recusado: 'Recusada pelo gestor', cancelado: 'Cancelada' };
+function detalheSolicitacao(a) {
+  if (!a) return;
+  var f = document.createElement('div'); f.className = 'fundo';
+  f.innerHTML = '<div class="folha"><h2>' + esc(TIPOS[a.tipo] || a.tipo) + ' ' + etq(a.status) + '</h2>' +
+    '<div class="fraco">Protocolo <b>' + esc(a.protocolo) + '</b></div>' +
+    '<p>Dia: <b>' + br(a.data) + (a.data_fim && a.data_fim !== a.data ? ' a ' + br(a.data_fim) : '') + '</b>' + (a.hora ? ' · horário <b>' + esc(a.hora) + '</b>' : '') + '<br>Motivo: ' + esc(a.motivo) +
+    (a.anexo ? '<br>Anexo: ' + esc(a.anexo) : '') + (a.observacao ? '<br>Resposta do gestor: <b>' + esc(a.observacao) + '</b>' : '') + '</p>' +
+    '<h3>Histórico</h3><div class="tempo" id="hTempo"><div class="fraco">Carregando…</div></div>' +
+    (a.status === 'pendente' ? '<button class="btn sec" id="hCancelar">Cancelar esta solicitação</button>' : '') +
+    '<button class="btn" id="hFechar">Fechar</button><div class="msg" id="mHist"></div></div>';
+  document.body.appendChild(f);
+  $('hFechar').onclick = function () { f.remove(); };
+  api('pontoHistorico', a.id).then(function (ev) {
+    $('hTempo').innerHTML = ev.map(function (x) {
+      return '<div><b>' + esc(EVENTOS[x.evento] || x.evento) + '</b><br><span class="fraco">' + esc(dataHora(x.em)) + (x.por && x.evento !== 'criado' ? ' · ' + esc(String(x.por).replace(/^ponto:.*/, 'você')) : '') + '</span>' +
+        (x.detalhe && x.detalhe.observacao ? '<br><span class="fraco">“' + esc(x.detalhe.observacao) + '”</span>' : '') + '</div>';
+    }).join('') || '<div class="fraco">Sem eventos.</div>';
+  }).catch(function (e) { $('hTempo').innerHTML = '<div class="fraco">' + esc(e.message) + '</div>'; });
+  if ($('hCancelar')) $('hCancelar').onclick = function () {
+    if (!confirm('Cancelar a solicitação ' + a.protocolo + '? Ela continua no histórico como cancelada.')) return;
+    var bt = this; ocupado(bt, true);
+    api('pontoCancelarSolicitacao', a.id).then(function () { f.remove(); telaSolicitacoes(); }).catch(function (e) { ocupado(bt, false); mensagem('mHist', e.message); });
+  };
+}
+
+/* ---------------- espelho do mês ---------------- */
+function mesTxt(m) { var n = MESES[Number(m.slice(5, 7)) - 1]; return n.charAt(0).toUpperCase() + n.slice(1) + ' de ' + m.slice(0, 4); }
+function mudaMes(m, n) { var a = Number(m.slice(0, 4)), b = Number(m.slice(5, 7)) - 1 + n; a += Math.floor(b / 12); b = ((b % 12) + 12) % 12; return a + '-' + String(b + 1).padStart(2, '0'); }
+function telaEspelho() {
+  if (!S.mes) S.mes = (S.hoje ? S.hoje.hoje : new Date().toISOString()).slice(0, 7);
+  $('tela').innerHTML = '<div class="cartao"><div style="display:flex;align-items:center;gap:8px"><button class="btn peq sec" id="mAnt">‹</button><h2 style="flex:1;text-align:center;margin:0">' + mesTxt(S.mes) + '</h2><button class="btn peq sec" id="mProx">›</button></div>' +
+    '<div id="espCorpo"><div class="carregando"><div class="girar"></div></div></div></div>';
+  $('mAnt').onclick = function () { S.mes = mudaMes(S.mes, -1); telaEspelho(); };
+  $('mProx').onclick = function () { S.mes = mudaMes(S.mes, 1); telaEspelho(); };
+  api('pontoEspelho', S.mes).then(function (r) {
+    S.diasMes = r.dias;
+    var dias = r.dias.filter(function (d) { return d.status !== 'futuro' || (d.previsto && d.previsto.trabalha); });
+    if (!dias.length) { $('espCorpo').innerHTML = '<p class="fraco" style="text-align:center">Nenhum dia de ponto neste mês.</p>'; return; }
+    var ok = r.dias.filter(function (d) { return d.status === 'ok'; }).length, pend = r.dias.filter(function (d) { return ['incompleto', 'ausente', 'aguardando'].indexOf(d.status) >= 0; }).length;
+    $('espCorpo').innerHTML = '<p class="fraco">' + ok + ' dia(s) completos · ' + pend + ' com pendência · toque num dia pendente para justificar.</p>' +
+      '<table class="tab"><tr><th>Dia</th><th>Escala</th><th>Batidas</th><th></th></tr>' +
+      r.dias.map(function (d) {
+        var pode = ['incompleto', 'ausente'].indexOf(d.status) >= 0;
+        return '<tr' + (pode ? ' class="clic" data-just="' + d.data + '"' : '') + '><td><b>' + esc(brCurto(d.data)) + '</b></td><td>' + esc(previstoTxt(d.previsto)) + '</td><td>' +
+          esc((d.batidas || []).map(function (b) { return b.hora; }).join(' ')) + '</td><td>' + (d.status === 'futuro' ? '' : etq(d.status)) + '</td></tr>';
+      }).join('') + '</table>';
+    ligarPendencias();
+  }).catch(function (e) { $('espCorpo').innerHTML = '<div class="msg erro">' + esc(e.message) + '</div>'; });
+}
+
+iniciar();
+</script>
+</body>
+</html>
