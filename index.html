@@ -309,6 +309,8 @@ dialog.rh-dlg{width:min(860px,calc(100vw - 24px))}.rh-dlg h2{margin:0}
 .rh-cal-n{font-size:18px;font-weight:800}.rh-cal-tag{font-size:10.5px;font-weight:800;text-transform:uppercase;color:var(--info)}.rh-cal-tag.fer{color:var(--warn);text-transform:none}
 .rh-cal-q{font-size:12px}.rh-cal-nomes{font-size:11.5px;color:var(--brand);line-height:1.35}.rh-cal-d.col .rh-cal-nomes{color:var(--info)}
 @media (max-width:700px){.rh-cal{grid-template-columns:repeat(7,minmax(44px,1fr));overflow-x:auto}.rh-cal-d{min-height:70px;padding:4px}.rh-cal-nomes,.rh-cal-q{display:none}}
+.rh-cbo{position:relative}.rh-cbo-lista{position:absolute;top:100%;left:0;right:0;z-index:5;max-height:260px;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.15);padding:4px;display:grid}
+.rh-cbo-lista button{all:unset;cursor:pointer;padding:8px 10px;border-radius:8px;font-size:13.5px;font-weight:400}.rh-cbo-lista button:hover,.rh-cbo-lista button:focus{background:var(--info-soft)}.rh-cbo-lista[hidden]{display:none}
 .rh-form{display:grid;gap:12px}.rh-cnpj{display:flex;gap:8px}.rh-cnpj input{flex:1}
 </style>
 </head>
@@ -702,10 +704,13 @@ function rhAbaColab() {
   $('rhCorpo').innerHTML = '<div class="cab"><p class="sub">Clique no colaborador para editar. O login do app de ponto é o CPF; a senha inicial aparece uma única vez, ao cadastrar.</p>' +
     '<button type="button" class="btn" id="rhNovoCol"' + (r.escalas.length ? '' : ' title="Cadastre uma escala antes"') + '>+ Novo colaborador</button></div>' +
     (r.escalas.length ? '' : '<div class="card rh-alerta">Cadastre pelo menos uma escala de trabalho antes dos colaboradores (aba Escalas).</div>') +
-    (lista.length ? '<div class="tbl"><table><thead><tr><th>Nome</th><th>CPF</th><th>Cargo</th><th>Escala</th><th>Rosto</th><th>Login do ponto</th><th>Situação</th></tr></thead><tbody>' +
+    (lista.length ? '<div class="tbl"><table><thead><tr><th>Nome</th><th>CPF</th><th>Cargo (CBO)</th><th>Escala</th><th>Registro</th><th>Início do ponto</th><th>Acesso ao ponto</th><th>Rosto</th><th>Situação</th></tr></thead><tbody>' +
       lista.map(function (c) {
-        return '<tr class="cli" tabindex="0" data-id="' + c.id + '"><td><b>' + esc(c.nome) + '</b>' + (c.admissao ? '<span class="sub" style="display:block">admissão ' + esc(c.admissao.split('-').reverse().join('/')) + '</span>' : '') + '</td><td>' + (/^PENDENTE/.test(c.cpf) ? '<span class="pill warn">CPF pendente</span>' : esc(rhCpf(c.cpf))) +
-          '</td><td>' + esc(c.cargo || '—') + '</td><td>' + esc(rhEscalaNome(c.escala_id) || '—') + '</td><td>' + (rosto[c.biometria] || '') + '</td><td><span class="m">' + esc(c.login || '') + '</span></td><td>' +
+        var dt = function (x) { return x ? esc(x.split('-').reverse().join('/')) : '<span class="sub">—</span>'; };
+        return '<tr class="cli" tabindex="0" data-id="' + c.id + '"><td><b>' + esc(c.nome_completo || c.nome) + '</b>' + (c.sobrenome ? '' : '<span class="pill warn" style="margin-left:6px">sem sobrenome</span>') + '</td><td>' + (/^PENDENTE/.test(c.cpf) ? '<span class="pill warn">CPF pendente</span>' : esc(rhCpf(c.cpf))) +
+          '</td><td>' + esc(c.cargo || '—') + (c.cbo ? '<span class="sub" style="display:block">CBO ' + esc(c.cbo) + '</span>' : '<span class="pill warn" style="display:table;margin-top:2px">sem CBO</span>') +
+          '</td><td>' + esc(rhEscalaNome(c.escala_id) || '—') + '</td><td>' + dt(c.admissao) + '</td><td>' + dt(c.inicio_ponto) + '</td><td>' +
+          (c.acesso_ponto === false ? '<span class="pill info">sem acesso</span>' : c.login ? '<span class="m">' + esc(c.login) + '</span>' : '<span class="pill warn">falta CPF</span>') + '</td><td>' + (rosto[c.biometria] || '') + '</td><td>' +
           (c.ativo ? '<span class="pill">ativo</span>' : '<span class="pill bad">desligado ' + esc((c.demissao || '').split('-').reverse().join('/')) + '</span>') + '</td></tr>';
       }).join('') + '</tbody></table></div>' : '<div class="card vazio">Nenhum colaborador cadastrado.</div>');
   $('rhNovoCol').onclick = function () { if (!RH.emp.escalas.length) { RH.aba = 'escalas'; rhDesenharEmpresa(); return; } rhDlgColab(null); };
@@ -717,35 +722,60 @@ function rhAbaColab() {
 function rhDlgColab(c) {
   var d = rhDlg(), r = RH.emp, ap = (c && c.aparelhos) || ['celular'];
   var ck = function (v, txt) { return '<label class="chave"><input type="checkbox" class="rhAp" value="' + v + '"' + (ap.indexOf(v) >= 0 ? ' checked' : '') + '>' + txt + '</label>'; };
-  d.innerHTML = '<h2>' + (c ? esc(c.nome) : 'Novo colaborador') + '</h2>' +
+  var cbo = c && c.cbo ? { codigo: c.cbo, titulo: c.cbo_titulo || '' } : null;
+  d.innerHTML = '<h2>' + (c ? esc(c.nome_completo || c.nome) : 'Novo colaborador') + '</h2>' +
     '<div class="rh-g2">' +
-    '<label class="rh-l2">Nome completo<input id="cNome" value="' + esc(c ? c.nome : '') + '" autocomplete="off"></label>' +
+    '<label>Nome<input id="cNome" value="' + esc(c ? c.nome : '') + '" autocomplete="off" placeholder="ex.: Felipe"></label>' +
+    '<label>Sobrenome<input id="cSob" value="' + esc(c ? c.sobrenome || '' : '') + '" autocomplete="off" placeholder="ex.: Souza Lima"></label>' +
     '<label>CPF<input id="cCpf" inputmode="numeric" placeholder="000.000.000-00" value="' + esc(c && !/^PENDENTE/.test(c.cpf) ? rhCpf(c.cpf) : '') + '"></label>' +
     '<label>PIS/NIS (opcional)<input id="cPis" inputmode="numeric" value="' + esc(c ? c.pis : '') + '"></label>' +
-    '<label>Cargo<input id="cCargo" value="' + esc(c ? c.cargo : '') + '"></label>' +
-    '<label>Admissão<input id="cAdm" type="date" value="' + esc(c && c.admissao ? c.admissao : '') + '"></label>' +
+    '<label class="rh-l2 rh-cbo">Cargo (CBO): pesquise pelo código ou pelo nome da função<input id="cCboBusca" autocomplete="off" placeholder="ex.: 421125 ou operador de caixa" value="' + esc(cbo ? cbo.codigo + ' — ' + cbo.titulo : '') + '">' +
+    '<span class="rh-cbo-lista" id="cCboLista" role="listbox" hidden></span></label>' +
+    '<label class="rh-l2">Nome do cargo na empresa (opcional)<input id="cCargo" value="' + esc(c ? c.cargo : '') + '" placeholder="se vazio, usa o nome do CBO"></label>' +
+    '<label>Registro em carteira (admissão)<input id="cAdm" type="date" value="' + esc(c && c.admissao ? c.admissao : '') + '"></label>' +
+    '<label>Início do ponto no sistema<input id="cIni" type="date" value="' + esc(c && c.inicio_ponto ? c.inicio_ponto : '') + '"></label>' +
     '<label>Celular (WhatsApp)<input id="cCel" inputmode="tel" value="' + esc(c ? c.celular : '') + '"></label>' +
     '<label>E-mail (opcional)<input id="cEmail" type="email" value="' + esc(c ? c.email : '') + '"></label>' +
     '<label class="rh-l2">Escala de trabalho<select id="cEsc"><option value="">— escolha —</option>' + r.escalas.filter(function (s) { return s.ativo; }).map(function (s) {
       return '<option value="' + s.id + '"' + (c && c.escala_id === s.id ? ' selected' : '') + '>' + esc(s.nome) + ' · ' + rhFmt(s.analise.semanalMin) + '/semana</option>'; }).join('') + '</select></label>' +
     '</div>' +
+    '<fieldset class="rh-fs"><legend>Acesso ao ponto</legend><label class="chave"><input type="checkbox" id="cAcesso"' + (!c || c.acesso_ponto !== false ? ' checked' : '') + '>Tem acesso ao app de ponto (login com o CPF)</label>' +
+    '<p class="sub">Com acesso, o sistema gera uma senha inicial para enviar pelo WhatsApp. No primeiro login o colaborador cria a senha dele: pelo menos 6 caracteres, com letra, número e um caractere especial (@ . # ! ou $).</p></fieldset>' +
     '<fieldset class="rh-fs"><legend>Onde e como bate o ponto</legend><div class="ferr">' + ck('celular', 'Celular') + ck('tablet', 'Tablet da loja') + ck('pc', 'PC com webcam') + '</div>' +
     '<div class="ferr"><label class="chave"><input type="checkbox" id="cLocal"' + (!c || c.so_no_local ? ' checked' : '') + '>Só dentro da empresa (geocerca)</label>' +
     '<label class="chave"><input type="checkbox" id="cExt"' + (c && c.externo ? ' checked' : '') + '>Trabalho externo autorizado</label>' +
     '<label class="chave"><input type="checkbox" id="cRec"' + (c && c.biometria === 'recusou' ? ' checked' : '') + '>Recusou o reconhecimento facial (usa PIN)</label></div></fieldset>' +
-    (c && !c.login ? '<p class="nota">Este colaborador ainda não tem acesso ao ponto: informe o CPF e salve para gerar o login e a senha inicial.</p>' : '') +
+    (c && !c.login ? '<p class="nota">Este colaborador ainda não tem login no ponto. Com "Tem acesso ao app de ponto" marcado e o CPF preenchido, salvar gera o login e a senha inicial.</p>' : '') +
     (c && c.login ? '<p class="nota">Login do app de ponto: <b class="m">' + esc(c.login) + '</b> · rosto: ' + esc(c.biometria) + (c.termo_lgpd_em ? ' · termo de biometria aceito em ' + esc(new Date(c.termo_lgpd_em).toLocaleString('pt-BR')) : '') + '</p>' : '') +
-    '<p class="erro" id="cErr"></p><div class="ferr"><button class="btn" type="button" id="cOk">' + (c ? 'Salvar' : 'Cadastrar e gerar acesso') + '</button>' +
+    '<p class="erro" id="cErr"></p><div class="ferr"><button class="btn" type="button" id="cOk">' + (c ? 'Salvar' : 'Cadastrar') + '</button>' +
     (c ? (c.login ? '<button class="btn sec" type="button" id="cSenha">Gerar nova senha</button>' : '') + (c.ativo ? '<button class="btn sec" type="button" id="cDesl">Desligar</button>' : '<button class="btn sec" type="button" id="cReat">Reativar</button>') : '') +
     '<button class="btn sec" type="button" id="cX">Fechar</button></div>';
   d.showModal();
   $('cX').onclick = function () { d.close(); };
   var falha = function (e) { $('cErr').textContent = e.message; d.querySelectorAll('.ferr .btn').forEach(function (b) { b.disabled = false; }); };
+  var tCbo = null, lista = $('cCboLista');
+  $('cCboBusca').oninput = function () {
+    var q = this.value.trim(); cbo = null; clearTimeout(tCbo);
+    if (q.length < 2) { lista.hidden = true; return; }
+    tCbo = setTimeout(function () {
+      chamar('portalRhCbo', TOKEN, q).then(function (rs) {
+        if ($('cCboBusca').value.trim() !== q) return;
+        lista.innerHTML = rs.length ? rs.map(function (x, i) { return '<button type="button" role="option" data-i="' + i + '"><b>' + esc(x.codigo) + '</b> ' + esc(x.titulo) + '</button>'; }).join('') : '<span class="sub">Nenhuma ocupação encontrada.</span>';
+        lista.hidden = false;
+        lista.querySelectorAll('button').forEach(function (b) { b.onclick = function () {
+          cbo = rs[+b.dataset.i]; $('cCboBusca').value = cbo.codigo + ' — ' + cbo.titulo; lista.hidden = true;
+          if (!$('cCargo').value) $('cCargo').placeholder = cbo.titulo; }; });
+      }).catch(function () {});
+    }, 250);
+  };
+  $('cAdm').onchange = function () { if (!$('cIni').value) $('cIni').value = this.value; };
   $('cOk').onclick = function () {
     var aps = Array.prototype.filter.call(d.querySelectorAll('.rhAp'), function (x) { return x.checked; }).map(function (x) { return x.value; });
     if (!$('cEsc').value) { $('cErr').textContent = 'Escolha a escala de trabalho.'; return; }
+    if (!cbo) { $('cErr').textContent = 'Escolha o cargo na lista do CBO (digite o código ou parte do nome e clique na ocupação).'; return; }
     this.disabled = true;
-    chamar('portalRhSalvarColaborador', TOKEN, r.empresa.id, { id: c ? c.id : null, nome: $('cNome').value, cpf: $('cCpf').value, pis: $('cPis').value, cargo: $('cCargo').value,
+    chamar('portalRhSalvarColaborador', TOKEN, r.empresa.id, { id: c ? c.id : null, nome: $('cNome').value, sobrenome: $('cSob').value, cpf: $('cCpf').value, pis: $('cPis').value,
+      cbo: cbo.codigo, cargo: $('cCargo').value || cbo.titulo, acesso_ponto: $('cAcesso').checked, inicio_ponto: $('cIni').value,
       admissao: $('cAdm').value, celular: $('cCel').value, email: $('cEmail').value, escala_id: +$('cEsc').value, aparelhos: aps,
       so_no_local: $('cLocal').checked, externo: $('cExt').checked, biometria: $('cRec').checked ? 'recusou' : 'pendente' })
       .then(function (x) {
@@ -3844,7 +3874,7 @@ function guiaAuto() {
   }
 
   /* ---------------- calculadoras (SN e LP) ---------------- */
-  window.VERSAO_PORTAL = '1.52';
+  window.VERSAO_PORTAL = '1.53';
   window.BASE_CALC = /(^|\.)github\.io$|^farol\.test$/.test(location.hostname) ? 'calc/' : 'https://cpusiscode.github.io/FAROL.CONTABIL/calc/';
   var CALC_SEL = null;
   function quadro(regime, id) {

@@ -84,6 +84,10 @@ Liberado **só para a equipe CPUSIS** (perfis admin e cpusis); os demais veem a 
   Aba **Escalas** = grade do mês (colaborador × dia, cor do turno, F folga, C folga coletiva; clique no nome edita a escala; as escalas cadastradas e a conferência da lei ficam em "Escalas cadastradas").
   Aba **Folgas do mês** = calendário: em cada dia quem trabalha e quem folga; clicar no dia permite **dar folga coletiva a todos** (empresa fechada) ou removê-la; embaixo, as folgas pendentes do mês.
   Antes da data de **início do ponto eletrônico** (`rh_empresas.config.inicio_ponto`, em Dados da empresa) o mês é só projeção da escala: nenhum dia vira falta.
+- **Cadastro do colaborador (portal 1.53):** nome e sobrenome separados; cargo escolhido na **CBO 2002** (tabela `rh_cbo`, 2.725 ocupações oficiais do MTE, busca por código ou por palavras do nome; dados em `supabase/dados/cbo2002-ocupacao.csv`);
+  **registro em carteira** (`admissao`) e **início do ponto no sistema** (`inicio_ponto`, por colaborador; antes dele o mês é projeção da escala);
+  **acesso ao app de ponto** (`acesso_ponto`): com acesso, login = CPF e senha inicial gerada (5 letras + 1 especial + 2 números) para enviar pelo WhatsApp; sem acesso, login e senha são apagados.
+  A senha que o colaborador cria no primeiro acesso segue `senhaValida`: pelo menos 6 caracteres, com letra, número e um caractere especial.
 - **Banco** (`20261203_0015_rh.sql`): `rh_empresas`, `rh_escalas`, `rh_colaboradores`, `rh_biometria` (só o vetor do rosto), `rh_marcacoes`
   (imutáveis por gatilho; NSR por empresa em `rh_nsr`; hash encadeado), `rh_ajustes` (tratamento de ponto), `rh_feriados` (nacionais 2026–2027), `rh_fechamentos`.
 - **Próximas etapas:** app de ponto do funcionário (celular/tablet/PC, rosto com prova de vida, GPS, comprovante PAdES), painel do dia,
