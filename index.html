@@ -448,7 +448,7 @@ function iniciar() {
     DADOS = d; $('quem').textContent = d.nome + (d.perfil ? ' · ' + (NOME_PERFIL[d.perfil] || d.perfil) : '');
     var cp = d.perfil === 'admin' || d.perfil === 'cpusis' || (!d.perfil && d.admin);
     $('navCfg').classList.toggle('hidden', !d.admin); $('navCentral').classList.toggle('hidden', !cp); $('navSrv').classList.toggle('hidden', !(cp && mod('servidores')));
-    $('navFin').classList.toggle('hidden', !mod('bpo'));
+    $('navFin').classList.toggle('hidden', !(cp && mod('bpo')));   // BPO ainda não liberado: só a equipe CPUSIS opera (piloto) pelo menu
     $('navCalc').classList.toggle('hidden', !!d.empresa || !mod('calculadora'));
     $('navAcessos').classList.toggle('hidden', !mod('usuarios')); $('navCofre').classList.toggle('hidden', !cp);
     document.querySelector('.nav button[data-t="painel"]').classList.toggle('hidden', !!d.empresa || !mod('painel'));
@@ -484,7 +484,7 @@ function marcarNav(t) { menuTopo(t !== 'inicio' && t !== 'embreve'); document.qu
 function podeRH() { return false; }
 // na tela inicial (bolhas) e no aviso Em breve o cabeçalho não mostra o menu: só nome, senha, ajuda e sair
 function menuTopo(ver) { var n = document.querySelector('.nav'); if (n) n.classList.toggle('hidden', !ver); }
-function podeBPO() { return mod('bpo'); }
+function podeBPO() { return false; }   // BPO Financeiro ainda não liberado: todos veem o aviso Em breve (a equipe CPUSIS segue pelo menu)
 function telaInicio() {
   marcarNav('inicio'); ATUAL = null; RESUMO = null;
   var d = DADOS || {}, h = new Date().getHours();
@@ -536,7 +536,7 @@ function telaEmBreve(qual) {
     '<span class="eb-ic" aria-hidden="true"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>' +
     '<p class="eb-tag">Em breve no Farol Contábil</p>' +
     '<h1>' + esc(m.titulo) + '</h1>' +
-    '<p class="eb-msg">Esta funcionalidade está na fase final de preparação e <b>logo logo será liberada</b> para o seu acesso. Avisaremos assim que estiver disponível.</p>' +
+    '<p class="eb-msg">Esta funcionalidade está na fase final de preparação e <b>ainda não está disponível</b>. Logo logo ela será liberada para o seu acesso, e avisaremos assim que estiver pronta.</p>' +
     '<ul class="eb-l">' + m.itens.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>' +
     '<div class="eb-a"><button type="button" class="btn" id="ebVoltar">Voltar ao início</button>' +
     '<a class="btn sec" href="' + zap + '" target="_blank" rel="noopener">Quero saber mais pelo WhatsApp</a></div>' +
@@ -3274,7 +3274,7 @@ function guiaAuto() {
   }
 
   /* ---------------- calculadoras (SN e LP) ---------------- */
-  window.VERSAO_PORTAL = '1.46';
+  window.VERSAO_PORTAL = '1.47';
   window.BASE_CALC = /(^|\.)github\.io$|^farol\.test$/.test(location.hostname) ? 'calc/' : 'https://cpusiscode.github.io/FAROL.CONTABIL/calc/';
   var CALC_SEL = null;
   function quadro(regime, id) {
