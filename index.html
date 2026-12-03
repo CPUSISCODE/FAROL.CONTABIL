@@ -293,6 +293,22 @@ dialog.rh-dlg{width:min(860px,calc(100vw - 24px))}.rh-dlg h2{margin:0}
 .rh-dmark{display:block;font-size:10.5px;font-weight:700;text-transform:none;letter-spacing:0;border-radius:6px;padding:1px 4px;margin-top:3px}.rh-dmark.col{background:var(--brand-soft);color:var(--brand)}.rh-dmark.fer{background:var(--warn-soft);color:var(--warn)}
 .rh-cel{text-align:center;white-space:nowrap;font-weight:600}.rh-c-trab{color:var(--ink)}.rh-c-folga{background:var(--brand-soft);color:var(--brand)}.rh-c-col{background:var(--info-soft);color:var(--info)}
 .rh-c-tfolga{background:var(--warn-soft);color:var(--warn)}.rh-c-falta{background:var(--bad-soft);color:var(--bad)}.rh-c-fut{color:var(--muted);font-weight:400}.rh-c-futfolga{background:repeating-linear-gradient(45deg,transparent 0 6px,var(--soft) 6px 12px)}
+.rh-navmes b{min-width:150px;text-align:center}
+.rh-leg{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12px}.rh-leg>span:not(.sub){padding:2px 8px;border-radius:6px;font-weight:600}
+.rh-mg-wrap{max-height:72vh}.rh-mg{border-collapse:separate;border-spacing:0}.rh-mg th,.rh-mg td{padding:3px 2px;font-size:11px;text-align:center;border-bottom:1px solid var(--line)}
+.rh-mg thead th{position:sticky;top:0;background:var(--panel);z-index:2}.rh-mg .rh-mg-nome{position:sticky;left:0;background:var(--panel);z-index:1;text-align:left;min-width:150px;padding:4px 8px}.rh-mg thead .rh-mg-nome{z-index:3}
+.rh-mg-nome .lnk{font-weight:700;font-size:13px;padding:0}.rh-mg-nome .sub{display:block;font-size:11px}.rh-mg-d{min-width:34px;font-weight:600;line-height:1.25}.rh-mg-dom{color:var(--bad)}
+.rh-mg-c{font-variant-numeric:tabular-nums;line-height:1.2;font-weight:600}.rh-mg-c span{font-weight:400;opacity:.8}.rh-mg-grupo td{text-align:left;font-weight:800;color:var(--info);background:var(--soft);padding:6px 8px;font-size:12px;text-transform:uppercase;letter-spacing:.04em}
+.rh-t-manha{background:#e8f1fb;color:#1f4f86}.rh-t-meio{background:#eef3e6;color:#3f5e1c}.rh-t-tarde{background:#f3ecfa;color:#5b2f86}
+.rh-mg-folga{background:var(--brand-soft);color:var(--brand);font-weight:800}.rh-mg-col{background:var(--info-soft);color:var(--info);font-weight:800}.rh-mg-fer{background:var(--warn-soft)}.rh-mg-fora{background:var(--soft)}.rh-mg-tot{font-weight:800}.rh-mg thead th.rh-mg-col{background:var(--info-soft);color:var(--info)}.rh-mg thead th.rh-mg-fer{background:var(--warn-soft);color:var(--warn)}
+@media (prefers-color-scheme:dark){.rh-t-manha{background:#1d2f45;color:#cfe2f7}.rh-t-meio{background:#263420;color:#d6e8c4}.rh-t-tarde{background:#33264a;color:#e3d4f5}}
+.rh-det{margin-top:6px}.rh-det summary{cursor:pointer;font-weight:700;padding:8px 0}
+.rh-cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px}.rh-cal-h{font-size:12px;font-weight:800;color:var(--muted);text-align:center;text-transform:uppercase}
+.rh-cal-d{display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-height:118px;text-align:left;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px;cursor:pointer;font:inherit;color:var(--ink)}
+.rh-cal-d:hover{border-color:var(--info)}.rh-cal-d.hoje{outline:2px solid var(--info)}.rh-cal-d.col{background:var(--info-soft)}.rh-cal-d.fer{background:var(--warn-soft)}
+.rh-cal-n{font-size:18px;font-weight:800}.rh-cal-tag{font-size:10.5px;font-weight:800;text-transform:uppercase;color:var(--info)}.rh-cal-tag.fer{color:var(--warn);text-transform:none}
+.rh-cal-q{font-size:12px}.rh-cal-nomes{font-size:11.5px;color:var(--brand);line-height:1.35}.rh-cal-d.col .rh-cal-nomes{color:var(--info)}
+@media (max-width:700px){.rh-cal{grid-template-columns:repeat(7,minmax(44px,1fr));overflow-x:auto}.rh-cal-d{min-height:70px;padding:4px}.rh-cal-nomes,.rh-cal-q{display:none}}
 .rh-form{display:grid;gap:12px}.rh-cnpj{display:flex;gap:8px}.rh-cnpj input{flex:1}
 </style>
 </head>
@@ -663,7 +679,7 @@ function telaRhEmpresa(id, aba) {
 }
 function rhDesenharEmpresa() {
   var r = RH.emp, e = r.empresa, ativos = r.colaboradores.filter(function (c) { return c.ativo; }).length;
-  var abas = [['colab', 'Colaboradores (' + ativos + ')'], ['escalas', 'Escalas (' + r.escalas.length + ')'], ['folgas', 'Folgas da semana'], ['feriados', 'Feriados e folgas coletivas'],
+  var abas = [['colab', 'Colaboradores (' + ativos + ')'], ['escalas', 'Escalas (' + r.escalas.length + ')'], ['folgas', 'Folgas do mês'], ['feriados', 'Feriados e folgas coletivas'],
     ['dados', 'Dados da empresa'], ['ponto', 'Batidas'], ['fecha', 'Fechamento do mês']];
   $('tela').innerHTML = rhTopo(e.cliente, true) +
     '<p class="sub rh-sub">' + esc(e.contabilidade) + (e.cnpj ? ' · CNPJ ' + esc(e.cnpj) : ' · <b style="color:var(--bad)">sem CNPJ cadastrado</b>') + '</p>' +
@@ -672,8 +688,8 @@ function rhDesenharEmpresa() {
     '<div id="rhCorpo"></div>';
   rhLigarTopo();
   document.querySelectorAll('.abas .tab').forEach(function (b) { b.onclick = function () { RH.aba = b.dataset.a; rhDesenharEmpresa(); }; });
-  if (RH.aba === 'escalas') rhAbaEscalas(); else if (RH.aba === 'dados') rhAbaDados();
-  else if (RH.aba === 'folgas') rhAbaFolgas(); else if (RH.aba === 'feriados') rhAbaFeriados();
+  if (RH.aba === 'escalas') rhAbaEscalasMes(); else if (RH.aba === 'dados') rhAbaDados();
+  else if (RH.aba === 'folgas') rhAbaFolgasMes(); else if (RH.aba === 'feriados') rhAbaFeriados();
   else if (RH.aba === 'colab') rhAbaColab();
   else $('rhCorpo').innerHTML = '<div class="card vazio"><b>Em construção.</b> Esta parte entra na próxima etapa do RH: o app de ponto do funcionário, as ocorrências e o fechamento do mês com AFD e AEJ.</div>';
 }
@@ -764,10 +780,10 @@ function rhDlgSenha(c, senha) {
 }
 
 // escalas
-function rhAbaEscalas() {
+function rhCardsEscalas(el) {
   var r = RH.emp;
-  $('rhCorpo').innerHTML = '<div class="cab"><p class="sub">Desde 16/12/2026 a regra geral é a 5x2: duas folgas por semana e até 42 horas semanais (40 horas a partir de 16/12/2027). 6x1, 12x36 e outras distribuições só como regime especial previsto em acordo ou convenção coletiva.</p>' +
-    '<button type="button" class="btn" id="rhNovaEsc">+ Nova escala</button></div>' +
+  el.innerHTML = '<div class="cab"><p class="sub">Desde 16/12/2026 a regra geral é a 5x2: duas folgas por semana e até 42 horas semanais (40 horas a partir de 16/12/2027). 6x1, 12x36 e outras distribuições só como regime especial previsto em acordo ou convenção coletiva.</p>' +
+    '</div>' +
     (r.escalas.length ? '<div class="rh-escs">' + r.escalas.map(function (s) {
       var a = s.analise, semana = s.tipo === 'ciclo'
         ? '<p class="sub">Ciclo ' + (s.ciclo.trabalho_h || '?') + 'x' + (s.ciclo.folga_h || '?') + ' · ' + esc(s.ciclo.e1 || '') + '–' + esc(s.ciclo.s2 || s.ciclo.s1 || '') + ' · início ' + esc((s.ciclo.data_base || '').split('-').reverse().join('/')) + '</p>'
@@ -776,8 +792,7 @@ function rhAbaEscalas() {
         '<span class="pill">' + rhFmt(a.semanalMin) + '/semana</span></div>' + semana +
         (a.erros.length ? '<p class="erro">' + a.erros.map(esc).join('<br>') + '</p>' : '') + (a.avisos.length ? '<p class="nota">' + a.avisos.map(esc).join('<br>') + '</p>' : '') + '</button>';
     }).join('') + '</div>' : '<div class="card vazio">Nenhuma escala. Clique em "Nova escala" e comece por um modelo pronto.</div>');
-  $('rhNovaEsc').onclick = function () { rhDlgModelo(); };
-  document.querySelectorAll('.rh-esc').forEach(function (b) { b.onclick = function () { rhDlgEscala(RH.emp.escalas.filter(function (s) { return s.id === +b.dataset.id; })[0]); }; });
+  el.querySelectorAll('.rh-esc').forEach(function (b) { b.onclick = function () { rhDlgEscala(RH.emp.escalas.filter(function (s) { return s.id === +b.dataset.id; })[0]); }; });
 }
 function rhSemanasHtml(s) {
   var ws = s.ciclo && s.ciclo.semanas && s.ciclo.semanas.length > 1 ? s.ciclo.semanas : [s.dias || []];
@@ -878,6 +893,125 @@ function rhDlgEscala(s) {
   };
 }
 
+// ===== mês do RH: escala de cada colaborador dia a dia e calendário de folgas (portal 1.52)
+var RH_MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+var RH_DS = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
+function rhMesNome(m) { var n = RH_MESES[+m.slice(5) - 1]; return n.charAt(0).toUpperCase() + n.slice(1) + ' de ' + m.slice(0, 4); }
+function rhMesMais(m, n) { var a = +m.slice(0, 4), b = +m.slice(5) - 1 + n; a += Math.floor(b / 12); b = ((b % 12) + 12) % 12; return a + '-' + ('0' + (b + 1)).slice(-2); }
+function rhDiasDoMes(r) { var out = [], d = new Date(r.inicio + 'T12:00:00Z'); while (d.toISOString().slice(0, 10) <= r.fim) { out.push(d.toISOString().slice(0, 10)); d.setUTCDate(d.getUTCDate() + 1); } return out; }
+function rhCarregarMes(m, fn) {
+  m = m || RH.mes || new Date(Date.now() - 5 * 3600e3).toISOString().slice(0, 7);
+  $('rhCorpo').innerHTML = carregando('Montando o mês…');
+  chamar('portalRhMes', TOKEN, RH.emp.empresa.id, m).then(function (r) { RH.mes = r.mes; RH.mesDados = r; fn(r); })
+    .catch(function (x) { $('rhCorpo').innerHTML = '<div class="card erro">' + esc(x.message) + '</div>'; });
+}
+function rhNavMes(r, recarregar) {
+  return '<div class="ferr rh-navmes"><button type="button" class="btn sec" id="mAnt">◀</button><b>' + esc(rhMesNome(r.mes)) + '</b><button type="button" class="btn sec" id="mProx">▶</button>' +
+    '<button type="button" class="lnk" id="mHoje">mês atual</button></div>';
+}
+function rhLigarNavMes(r, recarregar) {
+  $('mAnt').onclick = function () { recarregar(rhMesMais(r.mes, -1)); };
+  $('mProx').onclick = function () { recarregar(rhMesMais(r.mes, 1)); };
+  $('mHoje').onclick = function () { recarregar(r.hoje.slice(0, 7)); };
+}
+function rhAvisoProjecao(r) {
+  return r.projecao ? '<p class="nota">O ponto eletrônico desta empresa ainda não começou' + (r.inicioPonto ? ' (início em ' + esc(r.inicioPonto.split('-').reverse().join('/')) + ')' : '') +
+    ': o mês mostra o que as escalas preveem. Depois do início, os dias passados mostram as batidas de verdade (trabalhou, folga, falta). A data de início fica em Dados da empresa.</p>' : '';
+}
+// cor do turno pelo horário de entrada
+function rhTurno(h) { var e = +(h || '').slice(0, 2); return !h ? '' : e < 9 ? 'rh-t-manha' : e < 13 ? 'rh-t-meio' : 'rh-t-tarde'; }
+
+// Escalas: grade do mês (colaborador × dia)
+function rhAbaEscalasMes(m) {
+  rhCarregarMes(m, function (r) {
+    var dias = rhDiasDoMes(r);
+    var grupos = {}; r.colaboradores.forEach(function (c) { var g = (c.escala.split(' · ')[0] || c.cargo || 'Outros'); (grupos[g] = grupos[g] || []).push(c); });
+    var cab = '<tr><th class="rh-mg-nome">Colaborador</th>' + dias.map(function (d) {
+      var w = new Date(d + 'T12:00:00Z').getUTCDay(), cl = r.coletivas[d] ? ' rh-mg-col' : r.feriados[d] ? ' rh-mg-fer' : (w === 0 ? ' rh-mg-dom' : '');
+      return '<th class="rh-mg-d' + cl + (d === r.hoje ? ' rh-hoje' : '') + '" title="' + esc(r.coletivas[d] || r.feriados[d] || '') + '">' + RH_DS[w] + '<br>' + (+d.slice(8)) + '</th>'; }).join('') + '<th>Folgas</th></tr>';
+    var linhas = Object.keys(grupos).sort().map(function (g) {
+      return '<tr class="rh-mg-grupo"><td colspan="' + (dias.length + 2) + '">' + esc(g) + '</td></tr>' + grupos[g].map(function (c) {
+        var folgas = 0;
+        var cel = dias.map(function (d) {
+          var x = c.dias[d] || {}, s = x.s;
+          if (s === 'fora') return '<td class="rh-mg-c rh-mg-fora"></td>';
+          if (r.coletivas[d] && !(s === 'trabalho' || s === 'trabalho_em_folga')) { folgas++; return '<td class="rh-mg-c rh-mg-col" title="Folga coletiva: ' + esc(r.coletivas[d]) + '">C</td>'; }
+          if (s === 'falta') return '<td class="rh-mg-c rh-c-falta" title="Falta">FT</td>';
+          if (s === 'trabalho_em_folga') return '<td class="rh-mg-c rh-c-tfolga" title="Trabalhou em dia de folga">T!</td>';
+          if (!x.p && s !== 'trabalho') { folgas++; return '<td class="rh-mg-c rh-mg-folga" title="Folga">F</td>'; }
+          var hs = (x.h || '').split('–');
+          return '<td class="rh-mg-c ' + rhTurno(hs[0]) + '" title="' + esc(x.h || '') + '">' + esc((hs[0] || '').replace(/^0/, '')) + '<br><span>' + esc((hs[1] || '').replace(/^0/, '')) + '</span></td>';
+        }).join('');
+        return '<tr><td class="rh-mg-nome"><button type="button" class="lnk" data-esc="' + (c.escala_id || '') + '" data-col="' + c.id + '">' + esc(c.nome) + '</button><span class="sub">' + esc(c.cargo || '') + '</span></td>' + cel + '<td class="rh-mg-tot">' + folgas + '</td></tr>';
+      }).join('');
+    }).join('');
+    $('rhCorpo').innerHTML = '<div class="cab">' + rhNavMes(r) + '<div class="ferr"><button type="button" class="btn" id="rhNovaEsc">+ Nova escala</button></div></div>' + rhAvisoProjecao(r) +
+      '<div class="rh-leg"><span class="rh-t-manha">manhã</span><span class="rh-t-meio">meio do dia</span><span class="rh-t-tarde">tarde</span><span class="rh-mg-folga">F folga</span><span class="rh-mg-col">C folga coletiva</span><span class="rh-c-tfolga">T! trabalhou na folga</span><span class="rh-c-falta">FT falta</span><span class="sub">Clique no nome para editar a escala da pessoa.</span></div>' +
+      '<div class="tbl rh-mg-wrap"><table class="rh-mg"><thead>' + cab + '</thead><tbody>' + linhas + '</tbody></table></div>' +
+      '<details class="rh-det"><summary>Escalas cadastradas (' + RH.emp.escalas.length + ') e conferência da lei</summary><div id="rhEscCards"></div></details>';
+    rhLigarNavMes(r, rhAbaEscalasMes);
+    $('rhNovaEsc').onclick = function () { rhDlgModelo(); };
+    $('rhCorpo').querySelectorAll('[data-col]').forEach(function (b) { b.onclick = function () {
+      var s = RH.emp.escalas.filter(function (x) { return x.id === +b.dataset.esc; })[0];
+      if (s) rhDlgEscala(s); else rhDlgColab(RH.emp.colaboradores.filter(function (x) { return x.id === +b.dataset.col; })[0]); }; });
+    rhCardsEscalas($('rhEscCards'));
+  });
+}
+
+// Folgas do mês: calendário dia a dia + folga coletiva com um clique
+function rhAbaFolgasMes(m) {
+  rhCarregarMes(m, function (r) {
+    var dias = rhDiasDoMes(r), primeira = (new Date(r.inicio + 'T12:00:00Z').getUTCDay() + 6) % 7;
+    var info = function (d) {
+      var trab = [], folga = [];
+      r.colaboradores.forEach(function (c) { var x = c.dias[d] || {}; if (x.s === 'fora') return;
+        var t = x.s === 'trabalho' || x.s === 'trabalho_em_folga' || (x.p && !r.coletivas[d] && x.s !== 'falta');
+        (t ? trab : folga).push({ c: c, h: x.h, s: x.s }); });
+      return { trab: trab, folga: folga };
+    };
+    var cels = ''; for (var i = 0; i < primeira; i++) cels += '<div class="rh-cal-vazio"></div>';
+    dias.forEach(function (d) {
+      var f = info(d), col = r.coletivas[d], fer = r.feriados[d];
+      cels += '<button type="button" class="rh-cal-d' + (col ? ' col' : fer ? ' fer' : '') + (d === r.hoje ? ' hoje' : '') + '" data-d="' + d + '">' +
+        '<span class="rh-cal-n">' + (+d.slice(8)) + '</span>' + (col ? '<span class="rh-cal-tag">folga coletiva</span>' : fer ? '<span class="rh-cal-tag fer">' + esc(fer) + '</span>' : '') +
+        '<span class="rh-cal-q"><b>' + f.trab.length + '</b> trabalham · <b>' + f.folga.length + '</b> folga</span>' +
+        (col ? '<span class="rh-cal-nomes">' + esc(col) + '</span>' : '<span class="rh-cal-nomes">' + f.folga.map(function (x) { return esc(x.c.nome.split(' ')[0]); }).join(', ') + '</span>') + '</button>';
+    });
+    // pendências de folga (semanas do mês)
+    var pend = [];
+    r.colaboradores.forEach(function (c) { c.semanas.forEach(function (s) { if (s.status === 'pendente' || s.status === 'nao_concedida') pend.push({ c: c, s: s }); }); });
+    $('rhCorpo').innerHTML = '<div class="cab">' + rhNavMes(r) + '<span class="sub">Clique num dia para ver quem trabalha e quem folga, ou para fechar a empresa e dar folga coletiva a todos.</span></div>' + rhAvisoProjecao(r) +
+      '<div class="rh-cal"><div class="rh-cal-h">Seg</div><div class="rh-cal-h">Ter</div><div class="rh-cal-h">Qua</div><div class="rh-cal-h">Qui</div><div class="rh-cal-h">Sex</div><div class="rh-cal-h">Sáb</div><div class="rh-cal-h">Dom</div>' + cels + '</div>' +
+      '<div class="card"><b>Folgas pendentes no mês</b>' + (pend.length ? '<ul class="lst">' + pend.map(function (x) {
+        return '<li><b>' + esc(x.c.nome) + '</b> · semana de ' + esc(x.s.segunda.split('-').reverse().join('/')) + ': ' + esc(x.s.msg) + '</li>'; }).join('') + '</ul>'
+        : '<p class="sub">Nenhuma: todos com as folgas da semana garantidas.</p>') + '</div>';
+    rhLigarNavMes(r, rhAbaFolgasMes);
+    $('rhCorpo').querySelectorAll('.rh-cal-d').forEach(function (b) { b.onclick = function () { rhDlgDia(r, b.dataset.d, info(b.dataset.d)); }; });
+  });
+}
+function rhDlgDia(r, d, f) {
+  var dlg = rhDlg(), col = r.coletivas[d], idCol = r.coletivasId[d], fer = r.feriados[d];
+  var nomeDia = ['domingo', 'segunda-feira', 'terça-feira', 'quarta-feira', 'quinta-feira', 'sexta-feira', 'sábado'][new Date(d + 'T12:00:00Z').getUTCDay()];
+  var item = function (x) { return '<li><b>' + esc(x.c.nome) + '</b> <span class="sub">' + esc(x.c.cargo || '') + (x.h && !col ? ' · ' + esc(x.h) : '') + (x.s === 'trabalho_em_folga' ? ' · trabalhou na folga' : '') + '</span></li>'; };
+  dlg.innerHTML = '<h2>' + esc(d.split('-').reverse().join('/')) + ' · ' + nomeDia + '</h2>' +
+    (col ? '<p class="nota"><b>Folga coletiva:</b> ' + esc(col) + '. A empresa não abre e o dia conta como folga da semana para todos.</p>' : fer ? '<p class="nota"><b>Feriado:</b> ' + esc(fer) + '</p>' : '') +
+    '<div class="rh-g2"><div><b>Trabalhando (' + f.trab.length + ')</b><ul class="lst">' + (f.trab.map(item).join('') || '<li class="sub">ninguém</li>') + '</ul></div>' +
+    '<div><b>De folga (' + f.folga.length + ')</b><ul class="lst">' + (f.folga.map(item).join('') || '<li class="sub">ninguém</li>') + '</ul></div></div>' +
+    (col ? (idCol ? '<div class="ferr"><button type="button" class="btn sec" id="dRem">Remover a folga coletiva</button></div>' : '')
+      : fer ? '<p class="sub">Feriado nacional não pode virar folga coletiva: o feriado não conta como folga da semana.</p>'
+      : '<fieldset class="rh-fs"><legend>Fechar a empresa neste dia</legend><label>Motivo<input id="dMot" placeholder="ex.: Inventário, Véspera de Natal"></label>' +
+        '<p class="sub">Todos os colaboradores ficam de folga neste dia, e ele conta como folga da semana: quem tinha folga em outro dia da semana e trabalhou nela fica com a semana em dia.</p>' +
+        '<div class="ferr"><button type="button" class="btn" id="dCol">Dar folga coletiva a todos</button></div></fieldset>') +
+    '<p class="erro" id="dErr"></p><div class="ferr"><button type="button" class="btn sec" id="dX">Fechar</button></div>';
+  dlg.showModal();
+  $('dX').onclick = function () { dlg.close(); };
+  var feito = function () { dlg.close(); rhAbaFolgasMes(r.mes); };
+  if ($('dCol')) $('dCol').onclick = function () { var b = this; b.disabled = true;
+    chamar('portalRhSalvarFeriado', TOKEN, RH.emp.empresa.id, { data: d, nome: $('dMot').value || 'Folga coletiva', tipo: 'folga_coletiva' }).then(feito).catch(function (x) { b.disabled = false; $('dErr').textContent = x.message; }); };
+  if ($('dRem')) $('dRem').onclick = function () { var b = this; b.disabled = true;
+    chamar('portalRhExcluirFeriado', TOKEN, idCol).then(feito).catch(function (x) { b.disabled = false; $('dErr').textContent = x.message; }); };
+}
+
 // folgas da semana: quem já folgou, quem trabalhou em dia de folga e ainda precisa folgar
 var RH_SIT = { trabalho: ['Trabalhou', 'rh-c-trab'], trabalho_em_folga: ['Trabalhou na folga', 'rh-c-tfolga'], folga: ['Folga', 'rh-c-folga'], folga_coletiva: ['Folga coletiva', 'rh-c-col'],
   folga_compensatoria: ['Folga compensatória', 'rh-c-folga'], falta: ['Falta', 'rh-c-falta'], feriado: ['Feriado', 'rh-c-col'], futuro: ['', 'rh-c-fut'] };
@@ -947,7 +1081,8 @@ function rhAbaDados() {
     '<label>CNPJ (ou CPF do empregador)<span class="rh-cnpj"><input id="dCnpj" inputmode="numeric" value="' + esc(e.cnpj || '') + '"><button type="button" class="btn sec" id="dBusca">Buscar dados</button></span></label>' +
     '<label>CEI / CAEPF / CNO (se houver)<input id="dCei" value="' + esc(e.cei_caepf_cno || '') + '"></label>' +
     '<label>Tolerância geral por marcação (minutos, até 10 no dia)<input id="dTol" type="number" min="0" max="10" value="' + (c.tolerancia_min != null ? c.tolerancia_min : 5) + '"></label>' +
-    '<label class="rh-l2">Endereço<input id="dEnd" value="' + esc(c.endereco || '') + '"></label></div>' +
+    '<label class="rh-l2">Endereço<input id="dEnd" value="' + esc(c.endereco || '') + '"></label>' +
+    '<label>Início do ponto eletrônico<input id="dIni" type="date" value="' + esc(c.inicio_ponto || '') + '"></label><p class="sub" style="align-self:end">Antes desta data o mês mostra só o que a escala prevê; depois, as batidas de verdade.</p></div>' +
     '<fieldset class="rh-fs"><legend>Local de trabalho (geocerca)</legend><div class="rh-g4">' +
     '<label>Latitude<input id="dLat" value="' + esc(g.lat != null ? g.lat : '') + '"></label><label>Longitude<input id="dLng" value="' + esc(g.lng != null ? g.lng : '') + '"></label>' +
     '<label>Raio (metros)<input id="dRaio" type="number" value="' + esc(g.raio_m || 100) + '"></label>' +
@@ -973,7 +1108,7 @@ function rhAbaDados() {
     var b = this; b.disabled = true; $('dErr').textContent = ''; $('dOkMsg').textContent = '';
     var lat = $('dLat').value.replace(',', '.'), lng = $('dLng').value.replace(',', '.');
     chamar('portalRhSalvarEmpresa', TOKEN, e.id, { razao: $('dRaz').value, cnpj: $('dCnpj').value, cei_caepf_cno: $('dCei').value, endereco: $('dEnd').value,
-      config: { tolerancia_min: +$('dTol').value, exige_rosto: $('dRosto').checked, permite_pin: $('dPin').checked, geocerca: lat && lng ? { lat: +lat, lng: +lng, raio_m: +$('dRaio').value } : null } })
+      config: { inicio_ponto: $('dIni').value, tolerancia_min: +$('dTol').value, exige_rosto: $('dRosto').checked, permite_pin: $('dPin').checked, geocerca: lat && lng ? { lat: +lat, lng: +lng, raio_m: +$('dRaio').value } : null } })
       .then(function () { b.disabled = false; telaRhEmpresa(e.id, 'dados'); })
       .catch(function (x) { b.disabled = false; $('dErr').textContent = x.message; });
   };
@@ -3709,7 +3844,7 @@ function guiaAuto() {
   }
 
   /* ---------------- calculadoras (SN e LP) ---------------- */
-  window.VERSAO_PORTAL = '1.51';
+  window.VERSAO_PORTAL = '1.52';
   window.BASE_CALC = /(^|\.)github\.io$|^farol\.test$/.test(location.hostname) ? 'calc/' : 'https://cpusiscode.github.io/FAROL.CONTABIL/calc/';
   var CALC_SEL = null;
   function quadro(regime, id) {

@@ -80,6 +80,10 @@ Liberado **só para a equipe CPUSIS** (perfis admin e cpusis); os demais veem a 
   fica com a folga pendente até folgar outro dia na mesma semana (uma folga coletiva naquela semana já cobre). Falta em dia de trabalho não vira folga.
   Semana encerrada com folga faltando = "não concedida" (compensar ou pagar em dobro: Lei 605/1949, art. 9º; Súmula 146 do TST). Aba **Folgas da semana** e aba **Feriados e folgas coletivas**
   (`rh_feriados.tipo`: `feriado` ou `folga_coletiva`; feriado nacional não pode virar folga coletiva, porque feriado não conta como folga da semana).
+- **Mês inteiro (portal 1.52):** `portalRhMes` devolve, para cada colaborador e cada dia do mês (semanas inteiras de segunda a domingo), o previsto pela escala (horário) e a situação apurada.
+  Aba **Escalas** = grade do mês (colaborador × dia, cor do turno, F folga, C folga coletiva; clique no nome edita a escala; as escalas cadastradas e a conferência da lei ficam em "Escalas cadastradas").
+  Aba **Folgas do mês** = calendário: em cada dia quem trabalha e quem folga; clicar no dia permite **dar folga coletiva a todos** (empresa fechada) ou removê-la; embaixo, as folgas pendentes do mês.
+  Antes da data de **início do ponto eletrônico** (`rh_empresas.config.inicio_ponto`, em Dados da empresa) o mês é só projeção da escala: nenhum dia vira falta.
 - **Banco** (`20261203_0015_rh.sql`): `rh_empresas`, `rh_escalas`, `rh_colaboradores`, `rh_biometria` (só o vetor do rosto), `rh_marcacoes`
   (imutáveis por gatilho; NSR por empresa em `rh_nsr`; hash encadeado), `rh_ajustes` (tratamento de ponto), `rh_feriados` (nacionais 2026–2027), `rh_fechamentos`.
 - **Próximas etapas:** app de ponto do funcionário (celular/tablet/PC, rosto com prova de vida, GPS, comprovante PAdES), painel do dia,
