@@ -90,7 +90,7 @@ export function validarEscala(e: any, dataRef = refEscalas()) {
       else if (c.trab > 4 * 60 && c.trab <= 6 * 60 && c.intervalo < 15) erros.push(n + ': jornada de 4 a 6 horas precisa de intervalo de 15 minutos (art. 71, § 1º, da CLT).');
       if (c.intervalo > 120) avisos.push(n + ': intervalo acima de 2 horas só vale com acordo escrito ou convenção coletiva (art. 71 da CLT).');
       if (c.trab > 10 * 60) erros.push(n + ': mais de 10 horas no dia não é permitido nem com compensação (art. 59 da CLT).');
-      else if (c.trab > 8 * 60 && !acima8.includes(DIAS[i] + ' (' + fmt(c.trab) + ')')) acima8.push(DIAS[i] + ' (' + fmt(c.trab) + ')');
+      else if (c.trab > 8 * 60 && !acima8.includes(fmt(c.trab))) acima8.push(fmt(c.trab));
     });
     [1, 2, 3, 4, 5, 6, 0].forEach((i) => seq.push({ d: dias[i], c: contas[i], nome: DIAS[i] + SEM(k) }));
     if (dias[0].trabalha) domingosTrab++;
@@ -100,7 +100,7 @@ export function validarEscala(e: any, dataRef = refEscalas()) {
     }
     maxSem = Math.max(maxSem, semanal); maxDias = Math.max(maxDias, diasTrab);
   });
-  if (acima8.length) avisos.push('Passa de 8 horas no dia em ' + acima8.join(', ') + ': só vale com acordo de compensação de jornada (art. 7º, XIII, da Constituição e art. 59 da CLT).');
+  if (acima8.length) avisos.push('Jornada de ' + acima8.join(' / ') + ' no dia (acima de 8 horas): exige acordo de compensação de jornada (art. 7º, XIII, da Constituição e art. 59 da CLT).');
   // descanso entre um dia e o próximo (11 h, art. 66 da CLT), inclusive da última semana do rodízio para a primeira
   for (let i = 0; i < seq.length; i++) {
     const a = seq[i], b = seq[(i + 1) % seq.length];
@@ -340,9 +340,11 @@ export function criarRh(ctx: Ctx) {
     if (x?.biometria === 'recusou') linha.biometria = 'recusou';
     let id = Number(x?.id) || 0, senha: string | null = null;
     if (id) {
-      const { data: atual } = await db.from('rh_colaboradores').select('empresa_id, biometria').eq('id', id).maybeSingle();
+      const { data: atual } = await db.from('rh_colaboradores').select('empresa_id, biometria, login').eq('id', id).maybeSingle();
       if (!atual || atual.empresa_id !== e.id) throw new Error('Colaborador não encontrado.');
       if (x?.biometria === 'pendente' && atual.biometria === 'recusou') linha.biometria = 'pendente';
+      // cadastrado antes sem CPF (dados de teste ou importados): ao completar o CPF, ganha o login e a senha inicial
+      if (!atual.login) { senha = senhaTemporaria(); linha.login = await loginLivre(cpf); linha.senha_hash = await ctx.novoHash(senha); linha.trocar_senha = true; }
       const { error } = await db.from('rh_colaboradores').update(linha).eq('id', id);
       if (error && /duplicate|unique/i.test(error.message)) throw new Error('Já existe um colaborador com este CPF nesta empresa.');
       erroDb(error);
