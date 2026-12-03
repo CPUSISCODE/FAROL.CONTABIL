@@ -14,7 +14,7 @@
 const fs = require('fs'), path = require('path'), crypto = require('crypto');
 const { chromium } = require('playwright-core');
 
-const VERSAO = '1.3.2';
+const VERSAO = '1.3.3';
 const BASE = __dirname;
 const SITE = process.env.FAROL_TESTE_SITE || 'https://www.avanteweb.com.br/sistema';   // FAROL_TESTE_SITE só para teste com Avante simulado
 const PAINEL = SITE + '/pages/privado/indexParceiroPrincipal';
@@ -209,16 +209,41 @@ async function escolher(page, idBase, texto) {   // SelectOneMenu do PrimeFaces
   await item.first().click(); await ajaxQuieto(page);
 }
 // clica e espera o download; se em vez do arquivo aparecer uma mensagem (ex.: nenhum documento), devolve a mensagem
-async function baixar(page, botao, destino) {
+async function baixar(page, botao, destino, limiteMs) {
+  limiteMs = limiteMs || 180000;
   const msg = page.locator('.ui-growl-message, .ui-messages-info, .ui-messages-warn, .ui-messages-error').filter({ visible: true });
-  const dl = page.waitForEvent('download', { timeout: 180000 }).then((d) => ({ d })).catch(() => ({}));
+  const dl = page.waitForEvent('download', { timeout: limiteMs }).then((d) => ({ d })).catch(() => ({}));
   await botao.click();
-  const aviso = (async () => { for (let i = 0; i < 360; i++) { await esperar(500); if (await msg.count()) return { m: (await msg.first().innerText()).trim() }; } return {}; })();
+  const aviso = (async () => { for (let i = 0; i < limiteMs / 500; i++) { await esperar(500); if (await msg.count()) return { m: (await msg.first().innerText()).trim() }; } return {}; })();
   const r = await Promise.race([dl, aviso]);
   if (r.d) { await r.d.saveAs(destino); return { ok: true }; }
   const r2 = r.m ? r : await dl;
   if (r2.d) { await r2.d.saveAs(destino); return { ok: true }; }
   return r2.m ? { ok: false, mensagem: r2.m } : { ok: false, mensagem: 'ERRO: o Avante não gerou o arquivo nem deu aviso', semAviso: true };
+}
+
+// baixa um tipo de documento num período e manda ao Drive. Devolve { enviado } ou { falhou, mensagem/erro }.
+// "Nenhum documento" e afins não é falha. Falha = o Avante não gerou o arquivo, deu erro ou passou do tempo.
+async function baixarPeriodo(page, emp, mes, tipo, ini, fim, nome, estado, saida, limiteMs) {
+  const arq = path.join(TEMP, nome), rot = '   ' + nome.replace(/^.* - Avante /, '').replace(/\.zip$/, '');
+  try {
+    await page.goto(URL_GESTAO, { waitUntil: 'domcontentloaded' }); await ajaxQuieto(page);
+    await preencherData(page, 'form:dataEmissaoInicial_input', ini); await preencherData(page, 'form:dataEmissaoFinal_input', fim);
+    await escolher(page, 'form:tipoDocumento', tipo); await escolher(page, 'form:selectFormatoArquivo', 'XML');
+    const r = await baixar(page, page.getByRole('button', { name: /Baixar Documento/i }), arq, limiteMs);
+    if (!r.ok) {
+      if (r.semAviso || /limite|excede|muito|tempo|timeout|erro|falha/i.test(r.mensagem || '')) return { falhou: true, mensagem: r.mensagem };
+      log(rot + ': ' + r.mensagem); return {};
+    }
+    const buf = fs.readFileSync(arq), h = sha(buf), chave = emp.cnpj + '|' + tipo + '|' + mes + (/ parte \d/.test(nome) ? '|' + nome.match(/parte (\d)/)[1] : '');
+    if (buf.length < 22 || buf.readUInt32LE(0) !== 0x04034b50) return { falhou: true, erro: 'o arquivo baixado não é um ZIP' };
+    if (opt('--so-baixar')) { fs.copyFileSync(arq, path.join(saida, nome)); log(rot + ': baixado (' + Math.round(buf.length / 1024) + ' KB) em saida\\'); return {}; }
+    if (estado[chave] === h) { log(rot + ': sem alteração'); return {}; }
+    await enviar(emp, mes, arq, nome, 'xml', 'application/zip');
+    estado[chave] = h; fs.writeFileSync(ARQ_ESTADO, JSON.stringify(estado, null, 1));
+    log(rot + ': enviado ao Drive (' + Math.round(buf.length / 1024) + ' KB)');
+    return { enviado: true };
+  } finally { try { fs.unlinkSync(arq); } catch (e) { } }
 }
 
 // ---------------------------------------------------------------- um cliente
@@ -229,23 +254,25 @@ async function processarCliente(page, emp, meses, estado, visivel) {
   let erros = 0, enviados = 0;
   for (const mes of meses) {
     const [ini, fim] = limitesMes(mes), mmyyyy = mes.slice(5) + '.' + mes.slice(0, 4);
-    // 1) XML de cada tipo de documento
+    // 1) XML de cada tipo de documento.
+    // 1.3.3: mês grande (ex.: 1.000+ cupons) pode passar do tempo do Avante; aí baixa em partes (1-10, 11-20, 21-fim).
     for (const tipo of tipos) {
-      try {
-        await page.goto(URL_GESTAO, { waitUntil: 'domcontentloaded' }); await ajaxQuieto(page);
-        await preencherData(page, 'form:dataEmissaoInicial_input', ini); await preencherData(page, 'form:dataEmissaoFinal_input', fim);
-        await escolher(page, 'form:tipoDocumento', tipo); await escolher(page, 'form:selectFormatoArquivo', 'XML');
-        const nome = nomeSeguro(emp.cliente) + ' - Avante ' + tipo + ' ' + mmyyyy + '.zip', arq = path.join(TEMP, nome);
-        const r = await baixar(page, page.getByRole('button', { name: /Baixar Documento/i }), arq);
-        if (!r.ok) { if (r.semAviso) erros++; log('   ' + tipo + ' ' + mmyyyy + ': ' + r.mensagem); continue; }
-        const buf = fs.readFileSync(arq), h = sha(buf), chave = emp.cnpj + '|' + tipo + '|' + mes;
-        if (buf.length < 22 || buf.readUInt32LE(0) !== 0x04034b50) throw new Error('o arquivo baixado não é um ZIP');
-        if (opt('--so-baixar')) { fs.copyFileSync(arq, path.join(saida, nome)); log('   ' + tipo + ' ' + mmyyyy + ': baixado (' + Math.round(buf.length / 1024) + ' KB) em saida\\'); continue; }
-        if (estado[chave] === h) { log('   ' + tipo + ' ' + mmyyyy + ': sem alteração'); continue; }
-        await enviar(emp, mes, arq, nome, 'xml', 'application/zip');
-        estado[chave] = h; fs.writeFileSync(ARQ_ESTADO, JSON.stringify(estado, null, 1)); enviados++;
-        log('   ' + tipo + ' ' + mmyyyy + ': enviado ao Drive (' + Math.round(buf.length / 1024) + ' KB)');
-      } catch (e) { if (e instanceof Indisponivel) log('   ' + tipo + ' ' + mmyyyy + ': pulado (' + e.message + ')'); else { erros++; log('   ERRO ' + tipo + ' ' + mmyyyy + ': ' + e.message); } } finally { try { fs.unlinkSync(path.join(TEMP, nomeSeguro(emp.cliente) + ' - Avante ' + tipo + ' ' + mmyyyy + '.zip')); } catch (e) { } }
+      const base = nomeSeguro(emp.cliente) + ' - Avante ' + tipo + ' ' + mmyyyy;
+      let r;
+      try { r = await baixarPeriodo(page, emp, mes, tipo, ini, fim, base + '.zip', estado, saida, 360000); }
+      catch (e) { if (e instanceof Indisponivel) { log('   ' + tipo + ' ' + mmyyyy + ': pulado (' + e.message + ')'); continue; } r = { falhou: true, erro: e.message }; }
+      if (r.falhou) {
+        log('   ' + tipo + ' ' + mmyyyy + ': o mês inteiro não veio (' + (r.erro || r.mensagem) + '); tentando em partes');
+        const partes = [[1, 10], [11, 20], [21, fim.getDate()]];
+        for (let i = 0; i < partes.length; i++) {
+          const pi = new Date(ini.getFullYear(), ini.getMonth(), partes[i][0]), pf = new Date(ini.getFullYear(), ini.getMonth(), partes[i][1]);
+          let rp;
+          try { rp = await baixarPeriodo(page, emp, mes, tipo, pi, pf, base + ' parte ' + (i + 1) + '.zip', estado, saida, 600000); }
+          catch (e) { rp = { falhou: true, erro: e.message }; }
+          if (rp.falhou) { erros++; log('   ERRO ' + tipo + ' ' + mmyyyy + ' parte ' + (i + 1) + ': ' + (rp.erro || rp.mensagem)); }
+          else if (rp.enviado) enviados++;
+        }
+      } else if (r.enviado) enviados++;
     }
     // 2) financeiro do mês: lançamentos financeiros (movimento no mês)
     if (CFG.financeiro !== false) {

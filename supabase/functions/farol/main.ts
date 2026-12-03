@@ -777,6 +777,16 @@ async function appTexto(nome: string): Promise<string> {
   const txt = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
   APP_CACHE.set(nome, txt); return txt;
 }
+// CPUSIS: refaz a conferência de NFC-e da virada em todas as empresas para um mês (e os vizinhos)
+async function portalConferirVirada(token: unknown, mes: unknown) {
+  const s = await sessao(token);
+  if (!['admin', 'cpusis'].includes(perfilDe(s))) throw new Error('Só para a Cem Por Um Sistemas.');
+  const m = String(mes || ''); if (!mesOk(m)) throw new Error('Mês inválido.');
+  const { data } = await db.from('resumos').select('unidade_id').eq('mes', m);
+  let n = 0;
+  for (const r of (data || [])) { await verificarVirada(r.unidade_id, m); n++; }
+  return { conferidas: n };
+}
 async function portalApp(token: unknown, nome: unknown) {
   const s = await sessao(token);
   const n = String(nome || 'index.html');
@@ -789,7 +799,7 @@ const NATIVAS: Record<string, (...a: any[]) => Promise<unknown>> = {
   portalAparencia, portalDados, portalResumo, portalIndicadores, portalIndicadoresLote, portalSair, portalEu, portalTrocarSenha, portalNcmBase,
   portalUsuarios, portalSalvarUsuario, portalExcluirUsuario, portalSessoes, portalDerrubarSessoes, portalAuditoria, portalAdmin,
   ...FIN_FUNCOES, portalFinLoginEmpresa, ...COFRE, portalRoboStatus, portalRoboIgnorar, portalPendConcluir, portalPendReabrir, portalClientesAtivos, portalClienteAtivo, portalDuplicados,
-  ...RH, portalSpedContador, portalSpedContadorSalvar, portalPrefs, portalPrefSalvar, portalApp,
+  ...RH, portalSpedContador, portalSpedContadorSalvar, portalPrefs, portalPrefSalvar, portalApp, portalConferirVirada,
 };
 const REPASSE = new Set(['portalArquivo', 'portalParte', 'portalCriarContabilidade', 'portalCriarCliente', 'portalSalvarRegime', 'portalServidores', 'portalSalvarServidor', 'portalUnificar', 'portalComando']);
 
@@ -824,6 +834,58 @@ async function espelhar(tabela: string, chaves: string[], linhas: any[]) {
   }
   return linhas.length;
 }
+// ---- NFC-e que não chegou na virada do mês (ex.: robô do Avante não conseguiu baixar o mês, envio incompleto)
+// Compara a numeração da NFC-e com o mês anterior e o seguinte e grava as faltas em falhasNumeracao (marcadas "virada").
+function mesVizinho(mes: string, d: number) { const [a, m] = mes.split('-').map(Number); const x = new Date(Date.UTC(a, m - 1 + d, 1)); return x.toISOString().slice(0, 7); }
+function nfceSeries(dados: any) {
+  const o: Record<string, number> = {};
+  for (const x of (dados?.ultimosNumeros || [])) if (String(x.modelo) === '65') o[String(Number(x.serie) || 0)] = Number(x.numero) || 0;
+  return o;
+}
+function nfceCobertos(dados: any) {   // números da NFC-e explicados no mês: notas, canceladas, inutilizadas e falhas já apontadas
+  const t = dados?.totais?.NFCe || {};
+  let n = (Number(t.qtd) || 0) + (Number(t.canceladas) || 0);
+  for (const i of (dados?.inutilizacoes || [])) if (String(i.modelo) === '65') n += Math.max(0, (Number(i.fim) || 0) - (Number(i.inicio) || 0) + 1);
+  for (const f of (dados?.falhasNumeracao || [])) if (String(f.modelo) === '65' && !f.virada) n += Number(f.quantidade) || 0;
+  return n;
+}
+async function verificarVirada(id: number, mes: string) {
+  const meses = [mesVizinho(mes, -1), mes, mesVizinho(mes, 1)];
+  const { data } = await db.from('resumos').select('mes, dados').eq('unidade_id', id).in('mes', meses);
+  const por: Record<string, any> = {}; (data || []).forEach((r: any) => (por[r.mes] = r.dados));
+  const atual = por[mes]; if (!atual) return;
+  const ant = por[meses[0]], prox = por[meses[2]];
+  const novas: any[] = [];
+  const sa = nfceSeries(atual), sAnt = nfceSeries(ant), sProx = nfceSeries(prox);
+  const umaSerie = (o: Record<string, number>) => Object.keys(o).length === 1;
+  if (Object.keys(sa).length) {
+    // o mês tem NFC-e: números que faltam entre o último do mês anterior e o primeiro deste
+    if (umaSerie(sa) && umaSerie(sAnt) && Object.keys(sa)[0] === Object.keys(sAnt)[0]) {
+      const serie = Object.keys(sa)[0], L = sAnt[serie], U = sa[serie], falta = (U - L) - nfceCobertos(atual);
+      if (L > 0 && U > L && falta > 0 && falta < 100000) novas.push({ modelo: '65', serie, de: L + 1, ate: L + falta, quantidade: falta, virada: true });
+    }
+  } else if (Object.keys(sAnt).length || Object.keys(sProx).length) {
+    // o mês não tem nenhuma NFC-e, mas o anterior ou o seguinte tem: o mês provavelmente não chegou
+    const serie = Object.keys(sProx)[0] || Object.keys(sAnt)[0];
+    const de = sAnt[serie] ? sAnt[serie] + 1 : 0;
+    let ate = 0;
+    if (umaSerie(sProx) && sProx[serie]) ate = sProx[serie] - nfceCobertos(prox);
+    if (de && ate >= de) novas.push({ modelo: '65', serie, de, ate, quantidade: ate - de + 1, virada: true });
+    else if (de || ate) novas.push({ modelo: '65', serie, de: de || ate, ate: de || ate, quantidade: 1, virada: true, mesInteiro: true });
+  }
+  const antes = (atual.falhasNumeracao || []).filter((f: any) => f.virada);
+  if (JSON.stringify(antes) === JSON.stringify(novas)) return;
+  atual.falhasNumeracao = (atual.falhasNumeracao || []).filter((f: any) => !f.virada).concat(novas);
+  const agora = new Date().toISOString();
+  erroDb((await db.from('resumos').update({ dados: atual, atualizado_em: agora }).eq('unidade_id', id).eq('mes', mes)).error);
+  const { data: ir } = await db.from('indicadores').select('dados').eq('unidade_id', id).eq('mes', mes).maybeSingle();
+  if (ir?.dados) {
+    const ind: any = ir.dados, dif = novas.reduce((a, f) => a + f.quantidade, 0) - antes.reduce((a: number, f: any) => a + (Number(f.quantidade) || 0), 0);
+    ind.falhas = Math.max(0, (Number(ind.falhas) || 0) + dif);
+    ind.falhasLista = (ind.falhasLista || []).filter((f: any) => !f.virada).concat(novas).slice(0, 10);
+    erroDb((await db.from('indicadores').update({ dados: aplicarBaixas(ind, atual, await baixasDe(id, mes)), atualizado_em: agora }).eq('unidade_id', id).eq('mes', mes)).error);
+  }
+}
 async function sync(req: any) {
   if (!SENHA || !iguais(String(req.senha || ''), SENHA)) return { ok: false, erro: 'Senha inválida.' };
   const out: Record<string, number> = {};
@@ -836,6 +898,7 @@ async function sync(req: any) {
         const agora = new Date().toISOString();
         erroDb((await db.from('resumos').upsert({ unidade_id: id, mes: it.mes, dados: it.dados, atualizado_em: agora })).error);
         if (it.ind) erroDb((await db.from('indicadores').upsert({ unidade_id: id, mes: it.mes, dados: aplicarBaixas(it.ind, it.dados, await baixasDe(id, it.mes)), atualizado_em: agora })).error);
+        try { await verificarVirada(id, it.mes); await verificarVirada(id, mesVizinho(it.mes, -1)); await verificarVirada(id, mesVizinho(it.mes, 1)); } catch (e) { console.error('virada', e); }
         conta('resumos'); break;
       }
       case 'usuarios': {
