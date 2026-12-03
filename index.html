@@ -553,6 +553,20 @@ function baixarPartes(f, aoAvancar) {
   };
   return proxima();
 }
+// todos os ZIP do mês (o robô do Avante grava um por tipo); devolve [{f, u8}] na ordem
+function baixarTodos(f, aoAvancar) {
+  var lista = f.arquivos && f.arquivos.length ? f.arquivos : [f], tot = lista.reduce(function (a, x) { return a + (x.tamanho || 0); }, 0) || 1, feito = 0, out = [], j = 0;
+  var prox = function () {
+    if (j >= lista.length) return Promise.resolve(out);
+    var a = lista[j++];
+    return baixarPartes(a, function (p) { aoAvancar((feito + p * (a.tamanho || 0)) / tot, tot); }).then(function (partes) {
+      var t = partes.reduce(function (s, x) { return s + x.length; }, 0), u8 = new Uint8Array(t), pos = 0;
+      partes.forEach(function (x) { u8.set(x, pos); pos += x.length; });
+      feito += a.tamanho || 0; out.push({ f: a, u8: u8, partes: partes }); return prox();
+    });
+  };
+  return prox();
+}
 function nomeArquivoLote(u, mes) { return (rotuloUnid(u).replace(/ · /g, ' - ') + ' - XML ' + mes.slice(5, 7) + '.' + mes.slice(0, 4) + '.zip').replace(/[\\/:*?"<>|]/g, '-'); }
 
 function baixarLote(modo) {
@@ -583,14 +597,21 @@ function baixarLote(modo) {
     if (u.meses.indexOf(mes) < 0) { st(idx, '<span class="pill warn">sem XML neste mês</span>'); falhas++; return proximo(); }
     st(idx, '<span class="pill info">localizando…</span>');
     return chamar('portalArquivo', TOKEN, u.contabilidade, u.cliente, u.subpasta, mes).then(function (f) {
-      var nome = nomeArquivoLote(u, mes);
-      $('lnome' + idx).textContent = nome; $('ltam' + idx).textContent = Math.round(f.tamanho / 1024).toLocaleString('pt-BR') + ' KB';
-      return baixarPartes(f, function (p) { st(idx, '<span class="pill info">baixando ' + Math.round(100 * p) + '%</span>'); }).then(function (partes) {
-        var blob = new Blob(partes, { type: 'application/zip' });
-        totalBytes += blob.size;
-        if (modo === 'zip') { return blob.arrayBuffer().then(function (ab) { zipSaida.add(nome, new Uint8Array(ab)); }); }
-        if (modo === 'pasta') { return pasta.getFileHandle(nome, { create: true }).then(function (fh) { return fh.createWritable(); }).then(function (w) { return w.write(blob).then(function () { return w.close(); }); }); }
-        baixarBlob(blob, nome); return new Promise(function (r) { setTimeout(r, 700); });
+      var base = nomeArquivoLote(u, mes), lista = f.arquivos && f.arquivos.length ? f.arquivos : [f];
+      var tot = lista.reduce(function (a, x) { return a + (x.tamanho || 0); }, 0);
+      $('lnome' + idx).textContent = base + (lista.length > 1 ? ' (+' + (lista.length - 1) + ')' : ''); $('ltam' + idx).textContent = Math.round(tot / 1024).toLocaleString('pt-BR') + ' KB';
+      return baixarTodos(f, function (p) { st(idx, '<span class="pill info">baixando ' + Math.round(100 * p) + '%</span>'); }).then(function (baixados) {
+        var k2 = 0;
+        var salvar = function () {
+          if (k2 >= baixados.length) return Promise.resolve();
+          var b = baixados[k2], nome = k2 === 0 ? base : base.replace(/\.zip$/i, '') + ' - ' + b.f.nome.replace(/[\\/:*?"<>|]/g, '-'); k2++;
+          var blob = new Blob(b.partes, { type: 'application/zip' });
+          totalBytes += blob.size;
+          if (modo === 'zip') { zipSaida.add(nome, b.u8); return salvar(); }
+          if (modo === 'pasta') { return pasta.getFileHandle(nome, { create: true }).then(function (fh) { return fh.createWritable(); }).then(function (w) { return w.write(blob).then(function () { return w.close(); }); }).then(salvar); }
+          baixarBlob(blob, nome); return new Promise(function (r) { setTimeout(r, 700); }).then(salvar);
+        };
+        return salvar();
       }).then(function () { ok++; st(idx, '<span class="pill">concluído</span>'); });
     }).catch(function (e) { falhas++; st(idx, '<span class="pill bad">' + esc(e.message) + '</span>'); }).then(proximo);
   };
@@ -1394,22 +1415,21 @@ function carregarMesBusca(u, mes, info) {
   var cnpjCli = soDig((RESUMO && RESUMO.mes === mes ? RESUMO.cnpj : (BUSCA.cnpj || '')));
   info('Localizando o ZIP de ' + nomeMes(mes) + '…', 0);
   return chamar('portalArquivo', TOKEN, u.contabilidade, u.cliente, u.subpasta, mes).then(function (f) {
-    return baixarPartes(f, function (p) { info('Baixando ' + nomeMes(mes) + ' (' + Math.round(f.tamanho / 1048576 * 10) / 10 + ' MB)… ' + Math.round(100 * p) + '%', p * 0.5); }).then(function (partes) {
-      var tam = partes.reduce(function (a, x) { return a + x.length; }, 0), u8 = new Uint8Array(tam), pos = 0;
-      partes.forEach(function (x) { u8.set(x, pos); pos += x.length; });
-      var fila = [], docs = [];
+    return baixarTodos(f, function (p, tot) { info('Baixando ' + nomeMes(mes) + ' (' + Math.round(tot / 1048576 * 10) / 10 + ' MB)… ' + Math.round(100 * p) + '%', p * 0.5); }).then(function (baixados) {
+      var fila = [], docs = [], vistos = {};
       var abrirZip = function (buf, prefixo, nivel) {
         zipEntradas(buf).forEach(function (e) {
           if (/\.xml$/i.test(e.nome)) fila.push({ buf: buf, e: e, nome: prefixo + e.nome });
           else if (/\.zip$/i.test(e.nome) && nivel < 2) fila.push({ buf: buf, e: e, nome: prefixo + e.nome, zip: nivel + 1 });
         });
       };
-      abrirZip(u8, '', 0);
+      baixados.forEach(function (b) { abrirZip(b.u8, '', 0); });
       var feitos = 0, utf = new TextDecoder('utf-8');
       var processar = function (it) {
         return zipExtrair(it.buf, it.e).then(function (b) {
           if (it.zip) { abrirZip(b, it.nome.replace(/\.zip$/i, '') + '/', it.zip); return; }
           var d = indexarXml(utf.decode(b), cnpjCli);
+          if (d && d.chave && d.tipo !== 'evento') { if (vistos[d.chave]) return; vistos[d.chave] = 1; }   // mesmo XML em dois ZIP
           if (d) { d.arquivo = it.nome; d.mes = mes; d.ref = it; docs.push(d); }
         }).catch(function () { }).then(function () { feitos++; if (feitos % 200 === 0) info('Lendo os XML de ' + nomeMes(mes) + '… ' + int(feitos) + ' de ' + int(fila.length), 0.5 + 0.5 * feitos / fila.length); });
       };
@@ -2154,22 +2174,22 @@ function baixarZip() {
   b.disabled = true; info.textContent = 'Localizando o arquivo…';
   chamar('portalArquivo', TOKEN, u.contabilidade, u.cliente, u.subpasta, ATUAL.mes).then(function (f) {
     barra.classList.remove('hidden');
-    var partes = [], i = 0;
-    var proxima = function () {
-      info.textContent = 'Baixando ' + Math.round(f.tamanho / 1024).toLocaleString('pt-BR') + ' KB… ' + Math.round(100 * i / f.partes) + '%';
-      barra.firstChild.style.width = (100 * i / f.partes) + '%';
-      if (i >= f.partes) {
-        baixarBlob(new Blob(partes, { type: 'application/zip' }), f.nome);
-        info.textContent = f.nome + ' · atualizado em ' + new Date(f.atualizado).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
-        barra.classList.add('hidden'); b.disabled = false; return;
-      }
-      return chamar('portalParte', TOKEN, f.id, i).then(function (b64) {
-        var bin = atob(b64), arr = new Uint8Array(bin.length);
-        for (var k = 0; k < bin.length; k++) arr[k] = bin.charCodeAt(k);
-        partes.push(arr); i++; return proxima();
-      });
-    };
-    return proxima();
+    // todos os ZIP do mês (o robô do Avante grava um por tipo): baixa um por um
+    return baixarTodos(f, function (p, tot) {
+      info.textContent = 'Baixando ' + Math.round(tot / 1024).toLocaleString('pt-BR') + ' KB… ' + Math.round(100 * p) + '%';
+      barra.firstChild.style.width = (100 * p) + '%';
+    }).then(function (baixados) {
+      var k = 0;
+      var prox = function () {
+        if (k >= baixados.length) {
+          info.textContent = baixados.map(function (x) { return x.f.nome; }).join(' · ') + ' · atualizado em ' + new Date(f.atualizado).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' });
+          barra.classList.add('hidden'); b.disabled = false; return;
+        }
+        var x = baixados[k++]; baixarBlob(new Blob(x.partes, { type: 'application/zip' }), x.f.nome);
+        return new Promise(function (r) { setTimeout(r, 700); }).then(prox);
+      };
+      return prox();
+    });
   }).catch(function (e) { info.textContent = e.message; barra.classList.add('hidden'); b.disabled = false; });
 }
 </script>
@@ -3172,7 +3192,7 @@ function guiaAuto() {
   }
 
   /* ---------------- calculadoras (SN e LP) ---------------- */
-  window.VERSAO_PORTAL = '1.43';
+  window.VERSAO_PORTAL = '1.44';
   window.BASE_CALC = /(^|\.)github\.io$|^farol\.test$/.test(location.hostname) ? 'calc/' : 'https://cpusiscode.github.io/FAROL.CONTABIL/calc/';
   var CALC_SEL = null;
   function quadro(regime, id) {
