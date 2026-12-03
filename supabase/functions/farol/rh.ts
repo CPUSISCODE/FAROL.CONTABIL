@@ -141,25 +141,77 @@ export function criarRh(ctx: Ctx) {
     if (!data) throw new Error('Empresa não encontrada no RH.');
     return data;
   }
+  // CNPJ do emitente que o portal já tem nos XML (resumo mais recente de cada pasta do cliente)
+  async function cnpjsDosXml() {
+    const { data: unis, error: e1 } = await db.from('unidades').select('id, contabilidade, cliente, subpasta, contab_n, cliente_n'); erroDb(e1);
+    const rs: any[] = [];
+    for (let de = 0; ; de += 1000) {
+      const { data, error } = await db.from('resumos').select('unidade_id, mes, cnpj:dados->>cnpj').order('mes', { ascending: false }).range(de, de + 999);
+      erroDb(error); rs.push(...(data || [])); if (!data || data.length < 1000) break;
+    }
+    const ult: Record<number, string> = {};
+    rs.forEach((r) => { if (!ult[r.unidade_id] && r.cnpj) ult[r.unidade_id] = soDig(r.cnpj); });
+    return (unis || []).map((u: any) => ({ ...u, cnpj: ult[u.id] || '' }));
+  }
+  // dados públicos do CNPJ (BrasilAPI); sem resposta em 8 s segue sem eles
+  async function consultaCnpj(cnpj: string) {
+    const c = soDig(cnpj); if (c.length !== 14) return null;
+    try {
+      const r = await fetch('https://brasilapi.com.br/api/cnpj/v1/' + c, { signal: AbortSignal.timeout(8000) });
+      if (!r.ok) return null;
+      const j = await r.json();
+      const end = [j.descricao_tipo_de_logradouro, j.logradouro].filter(Boolean).join(' ') + (j.numero ? ', ' + j.numero : '') + (j.bairro ? ' — ' + j.bairro : '') + (j.municipio ? ' — ' + j.municipio + '/' + (j.uf || '') : '') + (j.cep ? ' — CEP ' + j.cep : '');
+      return { cnpj: c, razao: String(j.razao_social || '').trim(), fantasia: String(j.nome_fantasia || '').trim(), endereco: end.trim(), situacao: String(j.descricao_situacao_cadastral || '') };
+    } catch { return null; }
+  }
+  const fmtCnpj = (c: string) => (c.length === 14 ? c.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, '$1.$2.$3/$4-$5') : c);
+  // completa CNPJ, razão social e endereço de uma empresa do RH que ainda está sem eles
+  async function completarEmpresa(e: any) {
+    if (e.cnpj && e.razao && e.razao !== e.cliente && e.config?.endereco) return e;
+    let cnpj = soDig(e.cnpj);
+    if (!cnpj) {
+      const lista = await cnpjsDosXml(), cn = normal(e.contabilidade), cl = normal(e.cliente);
+      const achou = lista.find((u: any) => u.contab_n === cn && (u.cliente_n === cl || normal(u.cliente + ' / ' + u.subpasta) === cl) && u.cnpj);
+      cnpj = achou ? achou.cnpj : '';
+    }
+    if (!cnpj) return e;
+    const pub = await consultaCnpj(cnpj);
+    const upd: any = { cnpj: fmtCnpj(cnpj), atualizado_em: new Date().toISOString() };
+    if (pub?.razao && (!e.razao || e.razao === e.cliente)) upd.razao = pub.razao;
+    if (pub?.endereco && !e.config?.endereco) upd.config = { ...(e.config || {}), endereco: pub.endereco };
+    erroDb((await db.from('rh_empresas').update(upd).eq('id', e.id)).error);
+    return { ...e, ...upd };
+  }
+
   const limpaColab = (c: any) => { const { senha_hash, pin_hash, ...r } = c; return { ...r, tem_senha: !!senha_hash, tem_pin: !!pin_hash }; };
 
   // empresas no RH + clientes do portal que ainda podem entrar
   async function portalRhEmpresas(token: unknown) {
     await cpusis(token);
-    const [{ data: emps, error: e1 }, { data: unis, error: e2 }, ina] = await Promise.all([
+    const [{ data: emps, error: e1 }, unis, ina] = await Promise.all([
       db.from('rh_empresas').select('id, contabilidade, cliente, razao, cnpj, ativo, config').order('cliente'),
-      db.from('unidades').select('contabilidade, cliente, contab_n, cliente_n'),
+      cnpjsDosXml(),
       ctx.inativos(),
     ]);
-    erroDb(e1); erroDb(e2);
+    erroDb(e1);
     const { data: cont } = await db.from('rh_colaboradores').select('empresa_id').eq('ativo', true);
     const nCol: Record<number, number> = {}; (cont || []).forEach((c: any) => (nCol[c.empresa_id] = (nCol[c.empresa_id] || 0) + 1));
     const ja = new Set((emps || []).map((e: any) => normal(e.contabilidade) + '|' + normal(e.cliente)));
+    const jaCnpj = new Set((emps || []).map((e: any) => soDig(e.cnpj)).filter(Boolean));
+    // CNPJs diferentes no mesmo cliente (matriz e filiais) viram empregadores separados: "CLIENTE / PASTA"
+    const porCli: Record<string, any[]> = {};
+    unis.forEach((u: any) => { const k = u.contab_n + '|' + u.cliente_n; (porCli[k] = porCli[k] || []).push(u); });
     const vistos = new Set<string>(), disponiveis: any[] = [];
-    (unis || []).forEach((u: any) => {
-      const k = u.contab_n + '|' + u.cliente_n;
-      if (ja.has(k) || vistos.has(k) || ina.has(k)) return;
-      vistos.add(k); disponiveis.push({ contabilidade: u.contabilidade, cliente: u.cliente });
+    Object.entries(porCli).forEach(([k, us]) => {
+      if (ina.has(k)) return;
+      const cnpjs = Array.from(new Set(us.map((u) => u.cnpj).filter(Boolean)));
+      const varios = cnpjs.length > 1;
+      (varios ? cnpjs.map((c) => us.find((u) => u.cnpj === c)) : [us.find((u) => u.cnpj) || us[0]]).forEach((u: any) => {
+        const cliente = varios ? u.cliente + ' / ' + u.subpasta : u.cliente;
+        const chave = u.contab_n + '|' + normal(cliente);
+        if (ja.has(chave) || vistos.has(chave) || (u.cnpj && jaCnpj.has(u.cnpj))) return;
+        vistos.add(chave); disponiveis.push({ contabilidade: u.contabilidade, cliente, cnpj: u.cnpj ? fmtCnpj(u.cnpj) : '' });
+      });
     });
     disponiveis.sort((a, b) => a.cliente.localeCompare(b.cliente, 'pt-BR'));
     return { empresas: (emps || []).map((e: any) => ({ ...e, colaboradores: nCol[e.id] || 0 })), disponiveis, regra: regraJornada(hoje()), fases: FASES };
@@ -174,13 +226,15 @@ export function criarRh(ctx: Ctx) {
     const { data, error } = await db.from('rh_empresas').upsert({ contabilidade, cliente, razao: txt(d?.razao) || cliente, cnpj, ativo: true, atualizado_em: new Date().toISOString() },
       { onConflict: 'contab_n,cliente_n' }).select('id').single();
     erroDb(error);
+    const { data: nova } = await db.from('rh_empresas').select('*').eq('id', data!.id).single();
+    await completarEmpresa(nova);
     await logAcesso(s.login, 'rh-empresa', cliente);
     return { id: data!.id };
   }
 
   async function portalRhEmpresa(token: unknown, id: unknown) {
     await cpusis(token);
-    const e = await empresa(id);
+    const e = await completarEmpresa(await empresa(id));
     const [{ data: esc, error: e1 }, { data: col, error: e2 }] = await Promise.all([
       db.from('rh_escalas').select('*').eq('empresa_id', e.id).order('nome'),
       db.from('rh_colaboradores').select('*').eq('empresa_id', e.id).order('nome'),
@@ -197,6 +251,7 @@ export function criarRh(ctx: Ctx) {
     if (cnpj && cnpj.length !== 14 && cnpj.length !== 11) throw new Error('CNPJ (ou CPF do empregador) inválido.');
     const c = d?.config || {};
     const config = {
+      endereco: txt(d?.endereco ?? e.config?.endereco, 300),
       tolerancia_min: Math.max(0, Math.min(10, Number(c.tolerancia_min ?? 5))),
       exige_rosto: c.exige_rosto !== false, permite_pin: c.permite_pin !== false,
       geocerca: c.geocerca && isFinite(+c.geocerca.lat) && isFinite(+c.geocerca.lng) ? { lat: +c.geocerca.lat, lng: +c.geocerca.lng, raio_m: Math.max(30, Math.min(2000, +c.geocerca.raio_m || 100)) } : null,
@@ -204,6 +259,13 @@ export function criarRh(ctx: Ctx) {
     erroDb((await db.from('rh_empresas').update({ razao: txt(d?.razao) || e.razao, cnpj, cei_caepf_cno: txt(d?.cei_caepf_cno, 20), config, atualizado_em: new Date().toISOString() }).eq('id', e.id)).error);
     await logAcesso(s.login, 'rh-empresa-config', e.cliente);
     return true;
+  }
+
+  async function portalRhConsultarCnpj(token: unknown, cnpj: unknown) {
+    await cpusis(token);
+    const r = await consultaCnpj(String(cnpj || ''));
+    if (!r) throw new Error('Não encontrei este CNPJ na consulta pública. Confira os números ou preencha à mão.');
+    return { ...r, cnpj: fmtCnpj(r.cnpj) };
   }
 
   async function portalRhSalvarEscala(token: unknown, empresaId: unknown, x: any) {
@@ -309,5 +371,5 @@ export function criarRh(ctx: Ctx) {
     return true;
   }
 
-  return { portalRhEmpresas, portalRhAtivarEmpresa, portalRhEmpresa, portalRhSalvarEmpresa, portalRhSalvarEscala, portalRhSalvarColaborador, portalRhNovaSenha, portalRhDesligar, portalRhReativar };
+  return { portalRhEmpresas, portalRhAtivarEmpresa, portalRhEmpresa, portalRhConsultarCnpj, portalRhSalvarEmpresa, portalRhSalvarEscala, portalRhSalvarColaborador, portalRhNovaSenha, portalRhDesligar, portalRhReativar };
 }
