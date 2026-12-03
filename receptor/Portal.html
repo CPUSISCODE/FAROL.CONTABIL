@@ -298,6 +298,7 @@ dialog.rh-dlg{width:min(860px,calc(100vw - 24px))}.rh-dlg h2{margin:0}
 .rh-mg-nome .lnk{font-weight:700;font-size:13px;padding:0}.rh-mg-nome .sub{display:block;font-size:11px}.rh-mg-d{min-width:34px;font-weight:600;line-height:1.25}.rh-mg-dom{color:var(--bad)}
 .rh-mg-c{font-variant-numeric:tabular-nums;line-height:1.2;font-weight:600}.rh-mg-c span{font-weight:400;opacity:.8}.rh-mg-grupo td{text-align:left;font-weight:800;color:var(--info);background:var(--soft);padding:6px 8px;font-size:12px;text-transform:uppercase;letter-spacing:.04em}
 .rh-t-manha{background:#e8f1fb;color:#1f4f86}.rh-t-meio{background:#eef3e6;color:#3f5e1c}.rh-t-tarde{background:#f3ecfa;color:#5b2f86}
+.rh-p-al{box-shadow:inset 0 0 0 2px var(--warn)}.rh-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:10px 0}.rh-cards .card{display:flex;flex-direction:column;gap:2px;margin:0}.rh-cards b{font-size:22px}.rh-op{display:flex;gap:8px;align-items:flex-start;border:1px solid var(--line);border-radius:10px;padding:10px;white-space:normal}.rh-op input[type=radio]{width:auto;min-height:0;padding:0;flex:none;margin-top:3px}.rh-form label>select{display:block;width:100%;margin-top:4px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);min-height:40px;box-sizing:border-box}@media (max-width:700px){.rh-cards{grid-template-columns:1fr 1fr}}
 .rh-p{cursor:pointer;min-width:30px}.rh-p-ok{color:var(--brand);font-weight:800}.rh-p-inc,.rh-p-aus{background:var(--bad-soft);color:var(--bad);font-weight:800}.rh-p-agu{background:var(--warn-soft);color:var(--warn);font-weight:800}.rh-p-jus{background:var(--info-soft);color:var(--info);font-weight:800}.rh-p-and{outline:2px solid var(--info);outline-offset:-2px}
 .rh-mg-folga{background:var(--brand-soft);color:var(--brand);font-weight:800}.rh-mg-col{background:var(--info-soft);color:var(--info);font-weight:800}.rh-mg-fer{background:var(--warn-soft)}.rh-mg-fora{background:var(--soft)}.rh-mg-tot{font-weight:800}.rh-mg thead th.rh-mg-col{background:var(--info-soft);color:var(--info)}.rh-mg thead th.rh-mg-fer{background:var(--warn-soft);color:var(--warn)}
 @media (prefers-color-scheme:dark){.rh-t-manha{background:#1d2f45;color:#cfe2f7}.rh-t-meio{background:#263420;color:#d6e8c4}.rh-t-tarde{background:#33264a;color:#e3d4f5}}
@@ -681,7 +682,7 @@ function telaRhEmpresa(id, aba) {
 function rhDesenharEmpresa() {
   var r = RH.emp, e = r.empresa, ativos = r.colaboradores.filter(function (c) { return c.ativo; }).length;
   var abas = [['colab', 'Colaboradores (' + ativos + ')'], ['escalas', 'Escalas (' + r.escalas.length + ')'], ['folgas', 'Folgas do mês'], ['feriados', 'Feriados e folgas coletivas'],
-    ['dados', 'Dados da empresa'], ['ponto', 'Batidas e ajustes'], ['fecha', 'Fechamento do mês']];
+    ['dados', 'Dados da empresa'], ['horas', 'Horas extras e banco'], ['ponto', 'Batidas e ajustes'], ['banco', 'Banco de horas'], ['fecha', 'Fechamento do mês']];
   $('tela').innerHTML = rhTopo(e.cliente, true) +
     '<p class="sub rh-sub">' + esc(e.contabilidade) + (e.cnpj ? ' · CNPJ ' + esc(e.cnpj) : ' · <b style="color:var(--bad)">sem CNPJ cadastrado</b>') + '</p>' +
     rhRegraHtml(r.regra, r.fases) +
@@ -693,6 +694,9 @@ function rhDesenharEmpresa() {
   else if (RH.aba === 'folgas') rhAbaFolgasMes(); else if (RH.aba === 'feriados') rhAbaFeriados();
   else if (RH.aba === 'colab') rhAbaColab();
   else if (RH.aba === 'ponto') rhAbaPonto();
+  else if (RH.aba === 'horas') rhAbaHoras();
+  else if (RH.aba === 'banco') rhAbaBanco();
+  else if (RH.aba === 'fecha') rhAbaFechamento();
   else $('rhCorpo').innerHTML = '<div class="card vazio"><b>Em construção.</b> Esta parte entra na próxima etapa do RH: o app de ponto do funcionário, as ocorrências e o fechamento do mês com AFD e AEJ.</div>';
 }
 // ---------- Batidas: ponto do mês, pendências e solicitações de ajuste (o gestor aceita ou recusa; tudo com protocolo e histórico)
@@ -707,14 +711,15 @@ function rhAbaPonto(m) {
   Promise.all([chamar('portalRhPontoMes', TOKEN, RH.emp.empresa.id, m), chamar('portalRhSolicitacoes', TOKEN, RH.emp.empresa.id, RH.filtroAj || 'pendente')]).then(function (x) {
     var r = x[0], sol = x[1]; RH.mesPonto = r.mes; RH.ponto = r;
     var dias = rhDiasDoMes(r), pendTot = r.colaboradores.reduce(function (s, c) { return s + c.pendentes; }, 0), aguard = sol.filter(function (a) { return a.status === 'pendente'; }).length;
-    var cab = '<tr><th class="rh-mg-nome">Colaborador</th>' + dias.map(function (d) { var w = new Date(d + 'T12:00:00Z').getUTCDay(); return '<th class="rh-mg-d' + (w === 0 ? ' rh-mg-dom' : '') + (d === r.hoje ? ' rh-hoje' : '') + '">' + RH_DS[w] + '<br>' + (+d.slice(8)) + '</th>'; }).join('') + '<th>Pend.</th></tr>';
+    var cab = '<tr><th class="rh-mg-nome">Colaborador</th>' + dias.map(function (d) { var w = new Date(d + 'T12:00:00Z').getUTCDay(); return '<th class="rh-mg-d' + (w === 0 ? ' rh-mg-dom' : '') + (d === r.hoje ? ' rh-hoje' : '') + '">' + RH_DS[w] + '<br>' + (+d.slice(8)) + '</th>'; }).join('') + '<th>Saldo</th><th>Pend.</th></tr>';
     var linhas = r.colaboradores.map(function (c) {
       return '<tr><td class="rh-mg-nome"><b style="font-size:13px">' + esc(c.nome) + '</b><span class="sub">' + esc(c.cargo || '') + (c.inicioPonto ? ' · desde ' + esc(rhDataBr(c.inicioPonto)) : ' · <span style="color:var(--warn)">sem início do ponto</span>') + '</span></td>' +
         c.dias.map(function (d) {
           var s = RH_ST_DIA[d.status] || ['', '', d.status], txt = s[1];
           if (d.status === 'incompleto' || (d.status === 'em_andamento' && d.batidas.length)) txt = (d.feitas != null ? d.feitas : d.batidas.length) + '/' + (d.esperadas || 4);
-          return '<td class="rh-mg-c rh-p ' + s[0] + '" data-c="' + c.id + '" data-d="' + d.data + '" title="' + esc(rhDataBr(d.data) + ' · ' + (s[2] || '') + (d.msg ? ' · ' + d.msg : '')) + '">' + esc(txt) + '</td>';
-        }).join('') + '<td class="rh-mg-tot"' + (c.pendentes ? ' style="color:var(--bad)"' : '') + '>' + c.pendentes + '</td></tr>';
+          var j = d.jornada || {}, al = (j.alertas || []).length, hrs = j.trabalhado ? ' · trabalhou ' + rhHm(j.trabalhado) + (j.extra + j.extraDescanso ? ' · +' + rhHm(j.extra + j.extraDescanso) : '') + (j.debito ? ' · -' + rhHm(j.debito) : '') : '';
+          return '<td class="rh-mg-c rh-p ' + s[0] + (al ? ' rh-p-al' : '') + '" data-c="' + c.id + '" data-d="' + d.data + '" title="' + esc(rhDataBr(d.data) + ' · ' + (s[2] || '') + (d.msg ? ' · ' + d.msg : '') + hrs + (al ? ' · ' + j.alertas.join(' ') : '')) + '">' + esc(txt) + '</td>';
+        }).join('') + '<td class="rh-mg-tot" title="trabalhou ' + rhHm(c.tot.trabalhado) + ' de ' + rhHm(c.tot.previsto) + ' previstas" style="color:' + (c.tot.extra - c.tot.debito < 0 ? 'var(--bad)' : 'var(--brand)') + '">' + rhHm(c.tot.extra - c.tot.debito, true) + '</td><td class="rh-mg-tot"' + (c.pendentes ? ' style="color:var(--bad)"' : '') + '>' + c.pendentes + '</td></tr>';
     }).join('');
     var solHtml = sol.length ? '<div class="tbl"><table><thead><tr><th>Protocolo</th><th>Colaborador</th><th>Pedido</th><th>Dia</th><th>Motivo</th><th>Anexo</th><th>Situação</th><th></th></tr></thead><tbody>' + sol.map(function (a) {
       var st = RH_ST_AJ[a.status] || ['', a.status];
@@ -731,7 +736,8 @@ function rhAbaPonto(m) {
       '<div class="ferr"><select id="rhFiltroAj"><option value="pendente">Aguardando decisão</option><option value="todas">Todas (últimas 300)</option></select><button type="button" class="btn sec" id="rhLancar">+ Lançar ajuste (RH)</button></div></div>' + solHtml +
       '<div class="cab" style="margin-top:18px"><div><h3 style="margin:0">Ponto do mês</h3><p class="sub">' + (pendTot ? '<b style="color:var(--bad)">' + pendTot + ' dia(s) com pendência</b> no mês. ' : 'Nenhuma pendência no mês. ') +
       'Pendência não impede o fechamento da folha: ela fica marcada até ser justificada e decidida. Clique num dia para ver as batidas.</p></div>' + rhNavMes(r) + '</div>' +
-      '<div class="rh-leg"><span class="rh-p-ok">✓ completo</span><span class="rh-p-inc">3/4 incompleto</span><span class="rh-p-aus">— sem batidas</span><span class="rh-p-agu">? aguardando gestor</span><span class="rh-p-jus">J justificado</span><span class="rh-mg-folga">F folga</span></div>' +
+      (r.fechamento && r.fechamento.status === 'fechado' ? '<div class="card" style="border-color:var(--brand)">Este mês está <b>fechado</b> (' + esc(new Date(r.fechamento.fechado_em).toLocaleString('pt-BR')) + ' por ' + esc(r.fechamento.fechado_por) + '). Ajustes aceitos agora saem como retroativos no próximo fechamento.</div>' : '') +
+      '<div class="rh-leg"><span class="rh-p-ok">✓ completo</span><span class="rh-p-inc">3/4 incompleto</span><span class="rh-p-aus">— sem batidas</span><span class="rh-p-agu">? aguardando gestor</span><span class="rh-p-jus">J justificado</span><span class="rh-mg-folga">F folga</span><span class="rh-p-al" style="background:none">contorno laranja = alerta de jornada</span><span class="sub">Saldo = horas a mais − horas a menos no mês.</span></div>' +
       '<div class="tbl rh-mg-wrap"><table class="rh-mg"><thead>' + cab + '</thead><tbody>' + (linhas || '<tr><td>Nenhum colaborador.</td></tr>') + '</tbody></table></div>';
     $('rhFiltroAj').value = RH.filtroAj || 'pendente';
     $('rhFiltroAj').onchange = function () { RH.filtroAj = this.value; rhAbaPonto(r.mes); };
@@ -792,6 +798,11 @@ function rhDlgDiaPonto(c, dia) {
     (dia.batidas.length ? '<div class="tbl"><table><thead><tr><th>Hora</th><th>NSR</th><th>Forma</th><th>Distância da empresa</th></tr></thead><tbody>' + dia.batidas.map(function (b) {
       return '<tr><td><b>' + esc(b.hora) + '</b></td><td class="m">' + esc(String(b.nsr).padStart(9, '0')) + '</td><td>' + esc(b.metodo === 'pin' ? 'PIN' : b.metodo === 'rosto' ? 'reconhecimento facial' : b.metodo || '') + '</td><td>' + (b.dist != null ? esc(b.dist) + ' m' : '—') + '</td></tr>'; }).join('') + '</tbody></table></div>'
       : '<p class="sub">Nenhuma batida neste dia.</p>') +
+    (dia.jornada && dia.jornada.tipoDia !== 'nenhum' ? '<p>Previsto <b>' + rhHm(dia.jornada.previsto) + '</b> · trabalhado <b>' + rhHm(dia.jornada.trabalhado) + '</b>' + (dia.jornada.intervalo != null ? ' · intervalo ' + rhHm(dia.jornada.intervalo) : '') +
+      (dia.jornada.extra ? ' · <span style="color:var(--brand)">+' + rhHm(dia.jornada.extra) + ' a mais</span>' : '') + (dia.jornada.extraDescanso ? ' · <span style="color:var(--brand)">+' + rhHm(dia.jornada.extraDescanso) + ' em dia de descanso</span>' : '') +
+      (dia.jornada.debito ? ' · <span style="color:var(--bad)">-' + rhHm(dia.jornada.debito) + ' a menos</span>' : '') + (dia.jornada.tipoDia === 'troca' ? ' · troca de folga na semana' : '') + '</p>' +
+      (dia.jornada.alertas.length ? '<p class="nota">' + dia.jornada.alertas.map(esc).join('<br>') + '</p>' : '') : '') +
+    (dia.efetivas && dia.efetivas.join(' ') !== dia.batidas.map(function (b) { return b.hora; }).join(' ') ? '<p class="sub">Batidas tratadas (com os ajustes aceitos): ' + esc(dia.efetivas.join('  ')) + '</p>' : '') +
     '<p class="sub">As batidas originais nunca são alteradas. Correções entram como ajuste com protocolo.</p>' +
     '<div class="ferr"><button type="button" class="btn" id="dpLanc">Lançar ajuste para este dia</button><button type="button" class="btn sec" id="dpX">Fechar</button></div>';
   d.showModal();
@@ -820,6 +831,236 @@ function rhDlgLancar(pre) {
       .then(function (r) { d.close(); alert('Lançado. Protocolo ' + r.protocolo + '.'); if (RH.aba === 'ponto') rhAbaPonto(RH.mesPonto); })
       .catch(function (e) { bt.disabled = false; $('lErro').textContent = e.message; });
   };
+}
+// ---------- Horas extras e banco de horas (parametrização da empresa)
+function rhHm(m, sinal) { m = Math.round(m || 0); var s = m < 0 ? '-' : (sinal && m > 0 ? '+' : ''); m = Math.abs(m); return s + Math.floor(m / 60) + ':' + ('0' + (m % 60)).slice(-2); }
+function rhAbaHoras() {
+  var h = RH.emp.horas || {}, b = h.banco || {};
+  var op = function (v, atual, txt) { return '<option value="' + v + '"' + (String(atual) === String(v) ? ' selected' : '') + '>' + txt + '</option>'; };
+  var proprios = RH.emp.colaboradores.filter(function (c) { return c.ativo && c.regime_horas; });
+  $('rhCorpo').innerHTML = '<div class="card rh-form">' +
+    '<fieldset class="rh-fs"><legend>Como a empresa trata as horas a mais</legend><div class="rh-g2">' +
+    '<label class="chave rh-op"><input type="radio" name="hReg" value="hora_extra"' + (h.regime !== 'banco_horas' ? ' checked' : '') + '><span><b>Hora extra</b><br><span class="sub">As horas a mais são pagas no fechamento de cada mês; as horas a menos são descontadas.</span></span></label>' +
+    '<label class="chave rh-op"><input type="radio" name="hReg" value="banco_horas"' + (h.regime === 'banco_horas' ? ' checked' : '') + '><span><b>Banco de horas</b><br><span class="sub">As horas a mais e a menos vão para o banco e se compensam dentro do período; no fim, o saldo positivo é pago e o negativo é descontado ou perdoado.</span></span></label>' +
+    '</div><p class="sub">Vale para todos os colaboradores, menos os que tiverem regime próprio no cadastro' + (proprios.length ? ' (hoje: ' + proprios.map(function (c) { return esc(c.nome) + ' — ' + (c.regime_horas === 'banco_horas' ? 'banco' : 'hora extra'); }).join(', ') + ')' : '') + '.</p></fieldset>' +
+    '<fieldset class="rh-fs"><legend>Jornada do dia</legend><div class="rh-g4">' +
+    '<label>Tolerância no dia (minutos)<input id="hTol" type="number" min="0" max="10" value="' + (h.tolerancia_dia != null ? h.tolerancia_dia : 10) + '"></label>' +
+    '<label class="rh-l2">Intervalo exigido<select id="hInt">' + op('escala', h.intervalo, 'O mesmo da escala (ex.: 2 horas)') + op('legal', h.intervalo, 'Só o mínimo da lei (1 hora acima de 6 horas)') + '</select></label>' +
+    '<label>Alerta acima de (horas extras no dia)<input id="hLim" type="number" min="0" max="10" step="0.5" value="' + ((h.he_limite_dia != null ? h.he_limite_dia : 120) / 60) + '"></label></div>' +
+    '<p class="sub">O colaborador pode entrar e sair em horários diferentes da escala: vale cumprir as horas do dia e fazer o intervalo. Diferença de até a tolerância (no máximo 10 minutos) não conta como extra nem como falta (CLT, art. 58, § 1º). ' +
+    'Intervalo menor que 1 hora em jornada acima de 6 horas é pago como indenização com 50% (CLT, art. 71, § 4º); intervalo acima de 2 horas só com acordo escrito.</p></fieldset>' +
+    '<fieldset class="rh-fs"><legend>Hora extra</legend><div class="rh-g4">' +
+    '<label>Dias úteis (%)<input id="hHe" type="number" min="50" max="200" value="' + (h.he_util || 50) + '"></label>' +
+    '<label>Domingo, feriado e folga não compensada (%)<input id="hHe2" type="number" min="100" max="300" value="' + (h.he_descanso || 100) + '"></label></div>' +
+    '<p class="sub">Mínimo de 50% (Constituição, art. 7º, XVI) e trabalho em domingo, feriado ou folga não compensada na semana em dobro (Lei 605/1949, art. 9º; Súmula 146 do TST). Se a convenção coletiva da categoria der mais, informe aqui.</p></fieldset>' +
+    '<fieldset class="rh-fs" id="hBancoFs"><legend>Banco de horas</legend><div class="rh-g4">' +
+    '<label class="rh-l2">Acordo<select id="hAc">' + op('individual', b.acordo, 'Acordo individual escrito — até 6 meses') + op('coletivo', b.acordo, 'Acordo ou convenção coletiva — até 12 meses') + op('mensal', b.acordo, 'Compensação no mesmo mês') + '</select></label>' +
+    '<label>Primeiro mês do banco<input id="hIni" type="month" value="' + esc((b.inicio || '').slice(0, 7)) + '"></label>' +
+    '<label>Duração do período (meses)<input id="hMes" type="number" min="1" max="12" value="' + (b.meses || 6) + '"></label>' +
+    '<label>Limite de saldo positivo (horas; 0 = sem limite)<input id="hLimB" type="number" min="0" max="500" value="' + (b.limite_credito_h || 0) + '"></label>' +
+    '<label>Saldo negativo no fim do período<select id="hNeg">' + op('descontar', b.saldo_negativo, 'Descontar na folha') + op('perdoar', b.saldo_negativo, 'Perdoar (zerar)') + '</select></label>' +
+    '<label class="rh-l2">Trabalho em domingo, feriado ou folga<select id="hDesc">' + op('pagar', b.descanso, 'Pagar como hora extra (não vai para o banco)') + op('banco', b.descanso, 'Vai para o banco (hora por hora)') + '</select></label></div>' +
+    '<p class="sub">Banco de horas: CLT, art. 59. Com acordo individual a compensação é em até 6 meses (§ 5º); com acordo ou convenção coletiva, até 12 meses (§ 2º); no mesmo mês, pode ser até tácito (§ 6º). ' +
+    'No fim do período (e na rescisão) o saldo positivo é pago como hora extra (§ 3º). Saldo acima do limite é pago no próprio mês. Guarde o acordo assinado: ele é a prova do banco.</p></fieldset>' +
+    '<div class="ferr"><button type="button" class="btn" id="hSalvar">Salvar parametrização</button><span class="sub" id="hMsg"></span></div></div>';
+  var mostra = function () { var bh = document.querySelector('input[name=hReg]:checked').value === 'banco_horas' || RH.emp.colaboradores.some(function (c) { return c.regime_horas === 'banco_horas'; }); $('hBancoFs').style.opacity = bh ? '1' : '.55'; };
+  document.querySelectorAll('input[name=hReg]').forEach(function (r) { r.onchange = mostra; }); mostra();
+  $('hAc').onchange = function () { var v = this.value; $('hMes').max = v === 'coletivo' ? 12 : v === 'individual' ? 6 : 1; if (+$('hMes').value > +$('hMes').max) $('hMes').value = $('hMes').max; };
+  $('hSalvar').onclick = function () {
+    var bt = this; bt.disabled = true; $('hMsg').textContent = '';
+    var cfg = { regime: document.querySelector('input[name=hReg]:checked').value, tolerancia_dia: +$('hTol').value, intervalo: $('hInt').value, he_limite_dia: Math.round(+$('hLim').value * 60),
+      he_util: +$('hHe').value, he_descanso: +$('hHe2').value,
+      banco: { acordo: $('hAc').value, inicio: $('hIni').value ? $('hIni').value + '-01' : '', meses: +$('hMes').value, limite_credito_h: +$('hLimB').value, saldo_negativo: $('hNeg').value, descanso: $('hDesc').value } };
+    chamar('portalRhSalvarHoras', TOKEN, RH.emp.empresa.id, cfg).then(function (n) { RH.emp.horas = n; bt.disabled = false; $('hMsg').textContent = 'Salvo.'; $('hMsg').style.color = 'var(--brand)'; })
+      .catch(function (e) { bt.disabled = false; $('hMsg').textContent = e.message; $('hMsg').style.color = 'var(--bad)'; });
+  };
+}
+
+// ---------- Banco de horas: saldo de cada colaborador
+function rhAbaBanco() {
+  $('rhCorpo').innerHTML = carregando('Calculando os saldos…');
+  chamar('portalRhBanco', TOKEN, RH.emp.empresa.id).then(function (r) {
+    var p = r.periodo, mesBr = function (m) { return m ? m.slice(5) + '/' + m.slice(0, 4) : ''; };
+    if (!r.colaboradores.length) {
+      $('rhCorpo').innerHTML = '<div class="card vazio"><b>Nenhum colaborador no banco de horas.</b><br>Para usar, escolha "Banco de horas" na aba <a href="#" id="bCfg">Horas extras e banco</a> (vale para todos) ou no cadastro de cada colaborador (regime próprio).</div>';
+      $('bCfg').onclick = function (ev) { ev.preventDefault(); RH.aba = 'horas'; rhDesenharEmpresa(); }; return;
+    }
+    $('rhCorpo').innerHTML = '<div class="cab"><div><h3 style="margin:0">Banco de horas</h3><p class="sub">' +
+      (p ? 'Período ' + p.numero + ': ' + mesBr(p.inicio) + ' a ' + mesBr(p.fim) + ' · ' : '<b style="color:var(--warn)">Informe o primeiro mês do banco na aba Horas extras e banco.</b> ') +
+      (r.cfg.banco.acordo === 'coletivo' ? 'acordo ou convenção coletiva' : r.cfg.banco.acordo === 'mensal' ? 'compensação no mesmo mês' : 'acordo individual') +
+      ' · Saldo fechado = meses já fechados' + (r.ultimoFechado ? ' (até ' + mesBr(r.ultimoFechado) + ')' : '') + '; o mês em andamento é prévia, desde ' + esc(r.previaDesde.split('-').reverse().join('/')) + '.</p></div></div>' +
+      '<div class="tbl"><table><thead><tr><th>Colaborador</th><th>Saldo fechado</th><th>Horas a mais (prévia)</th><th>Horas a menos (prévia)</th><th>Saldo com a prévia</th><th></th></tr></thead><tbody>' +
+      r.colaboradores.map(function (c) {
+        var cor = function (m) { return m > 0 ? 'var(--brand)' : m < 0 ? 'var(--bad)' : 'inherit'; };
+        return '<tr><td><b>' + esc(c.nome) + '</b><span class="sub" style="display:block">' + esc([c.cargo, c.proprio ? 'regime próprio' : ''].filter(Boolean).join(' · ')) + '</span></td>' +
+          '<td style="color:' + cor(c.fechado) + ';font-weight:700">' + rhHm(c.fechado, true) + '</td><td style="color:var(--brand)">' + (c.credito ? '+' + rhHm(c.credito) : '—') + '</td><td style="color:var(--bad)">' + (c.debito ? '-' + rhHm(c.debito) : '—') + '</td>' +
+          '<td style="color:' + cor(c.projetado) + ';font-weight:800;font-size:15px">' + rhHm(c.projetado, true) + '</td>' +
+          '<td style="white-space:nowrap"><button type="button" class="lnk" data-ext="' + c.id + '">extrato</button> · <button type="button" class="lnk" data-aj="' + c.id + '">lançar ajuste</button></td></tr>';
+      }).join('') + '</tbody></table></div>' +
+      (r.foraDoBanco.length ? '<p class="sub">Fora do banco (hora extra paga no mês): ' + r.foraDoBanco.map(esc).join(', ') + '.</p>' : '');
+    $('rhCorpo').querySelectorAll('[data-ext]').forEach(function (b) { b.onclick = function () { rhDlgExtrato(+b.dataset.ext); }; });
+    $('rhCorpo').querySelectorAll('[data-aj]').forEach(function (b) { b.onclick = function () { rhDlgAjusteBanco(r.colaboradores.filter(function (c) { return c.id === +b.dataset.aj; })[0]); }; });
+  }).catch(function (e) { $('rhCorpo').innerHTML = '<div class="card erro">' + esc(e.message) + '</div>'; });
+}
+var RH_BANCO_TIPO = { credito: 'Horas a mais', debito: 'Horas a menos', pagamento: 'Pago como hora extra', desconto: 'Descontado na folha', perdao: 'Perdoado', ajuste: 'Ajuste manual', estorno: 'Estorno (mês reaberto)' };
+function rhDlgExtrato(id) {
+  var d = rhDlg(); d.innerHTML = '<h2>Extrato do banco de horas</h2>' + carregando('Carregando…'); d.showModal();
+  chamar('portalRhBancoExtrato', TOKEN, id).then(function (r) {
+    var s = 0;
+    d.innerHTML = '<h2>Extrato · ' + esc(r.nome) + '</h2><p class="sub">Lançamentos gravados nos fechamentos e ajustes. Não podem ser alterados nem apagados.</p>' +
+      (r.lancamentos.length ? '<div class="tbl"><table><thead><tr><th>Mês</th><th>Lançamento</th><th>Horas</th><th>Saldo</th><th>Por</th><th>Quando</th></tr></thead><tbody>' + r.lancamentos.map(function (l) {
+        s += l.minutos;
+        return '<tr><td>' + esc(l.competencia.slice(5) + '/' + l.competencia.slice(0, 4)) + '</td><td>' + esc(RH_BANCO_TIPO[l.tipo] || l.tipo) + '<span class="sub" style="display:block">' + esc(l.descricao) + '</span></td><td style="font-weight:700;color:' + (l.minutos < 0 ? 'var(--bad)' : 'var(--brand)') + '">' + rhHm(l.minutos, true) +
+          '</td><td>' + rhHm(s, true) + '</td><td class="m">' + esc(l.criado_por) + '</td><td>' + esc(new Date(l.criado_em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })) + '</td></tr>'; }).join('') + '</tbody></table></div>'
+        : '<p class="sub">Nenhum lançamento ainda: o banco recebe o movimento quando o mês é fechado.</p>') +
+      '<div class="ferr"><button type="button" class="btn sec" id="exX">Fechar</button></div>';
+    $('exX').onclick = function () { d.close(); };
+  }).catch(function (e) { d.innerHTML = '<p class="erro">' + esc(e.message) + '</p>'; });
+}
+function rhDlgAjusteBanco(c) {
+  var d = rhDlg();
+  d.innerHTML = '<h2>Ajuste no banco · ' + esc(c.nome) + '</h2><p class="nota">Use para o saldo trazido de outro sistema ou uma correção combinada. Fica no extrato com o seu login.</p>' +
+    '<div class="rh-form" style="display:grid;grid-template-columns:1fr 1fr;gap:10px"><label class="sub">Tipo<select id="abT"><option value="1">Crédito (horas a mais)</option><option value="-1">Débito (horas a menos)</option></select></label>' +
+    '<label class="sub">Horas (h:mm)<input id="abH" placeholder="2:30"></label></div><label class="sub" for="abM">Motivo</label><textarea id="abM" rows="2" maxlength="300" style="width:100%"></textarea><p class="erro" id="abE"></p>' +
+    '<div class="ferr"><button type="button" class="btn" id="abOk">Lançar</button><button type="button" class="btn sec" id="abX">Cancelar</button></div>';
+  d.showModal();
+  $('abX').onclick = function () { d.close(); };
+  $('abOk').onclick = function () {
+    var m = /^(\d{1,3})(?::([0-5]\d))?$/.exec($('abH').value.trim());
+    if (!m) { $('abE').textContent = 'Informe as horas no formato h:mm (ex.: 2:30).'; return; }
+    var min = (+m[1] * 60 + +(m[2] || 0)) * +$('abT').value, bt = this; bt.disabled = true;
+    chamar('portalRhBancoAjuste', TOKEN, c.id, min, $('abM').value).then(function () { d.close(); rhAbaBanco(); }).catch(function (e) { bt.disabled = false; $('abE').textContent = e.message; });
+  };
+}
+
+// ---------- Fechamento do mês (lançamentos para a folha)
+function rhMesAnt() { var h = new Date(Date.now() - 5 * 3600e3).toISOString().slice(0, 7); return rhMesMais(h, -1); }
+function rhAbaFechamento(m) {
+  m = m || RH.mesFecha || rhMesAnt();
+  $('rhCorpo').innerHTML = carregando('Apurando o mês…');
+  chamar('portalRhFechamento', TOKEN, RH.emp.empresa.id, m).then(function (r) {
+    RH.mesFecha = m; RH.fech = r;
+    var f = r.fechado ? r.fechamento : r.previa, hj = new Date(Date.now() - 5 * 3600e3).toISOString().slice(0, 10);
+    var nav = '<div class="ferr rh-navmes"><button type="button" class="btn sec" id="fAnt">◀</button><b>' + esc(rhMesNome(m)) + '</b><button type="button" class="btn sec" id="fProx">▶</button>' +
+      r.meses.slice(0, 6).map(function (x) { return '<span class="pill ' + (x.status === 'fechado' ? '' : 'warn') + '" title="' + esc(x.status) + '">' + esc(x.mes.slice(5) + '/' + x.mes.slice(2, 4)) + ' ' + (x.status === 'fechado' ? 'fechado' : x.status) + '</span>'; }).join(' ') + '</div>';
+    var cols = f.colaboradores, pend = cols.filter(function (c) { return c.pendencias.length; }), al = cols.reduce(function (s, c) { return s + c.alertas.length; }, 0);
+    var topo = r.fechado
+      ? '<div class="card" style="border-color:var(--brand)"><b style="color:var(--brand)">✓ Mês fechado</b> em ' + esc(new Date(r.fechado_em).toLocaleString('pt-BR')) + ' por <b>' + esc(r.fechado_por) + '</b>' + (f.pendencias ? ' · fechado com ' + f.pendencias + ' pendência(s)' : '') +
+        '<span class="sub" style="display:block">Código de verificação: <span class="m">' + esc(r.hash) + '</span></span>' +
+        '<div class="ferr" style="margin-top:8px"><button type="button" class="btn" id="fPdf">Baixar lançamentos (PDF)</button><button type="button" class="btn sec perigo" id="fReabrir">Reabrir mês</button></div></div>'
+      : '<div class="card">' + (f.terminou ? '<b>Mês pronto para fechar.</b> Confira as pendências e os lançamentos abaixo.' : '<b>Prévia:</b> o mês ainda não terminou. Só dá para fechar a partir de ' + esc(rhDataBr(rhMesMais(m, 1) + '-01')) + '.') +
+        '<div class="ferr" style="margin-top:8px">' + (f.terminou ? '<button type="button" class="btn" id="fFechar">Fechar o mês</button>' : '') + '<button type="button" class="btn sec" id="fPdf">Baixar prévia (PDF)</button></div></div>';
+    var cards = '<div class="rh-cards"><div class="card"><span class="sub">Colaboradores</span><b>' + cols.length + '</b></div>' +
+      '<div class="card"' + (f.pendencias ? ' style="border-color:var(--bad)"' : '') + '><span class="sub">Pendências</span><b' + (f.pendencias ? ' style="color:var(--bad)"' : '') + '>' + f.pendencias + '</b><span class="sub">' + pend.length + ' colaborador(es)</span></div>' +
+      '<div class="card"><span class="sub">Alertas de jornada</span><b' + (al ? ' style="color:var(--warn)"' : '') + '>' + al + '</b></div>' +
+      '<div class="card"><span class="sub">Regime</span><b style="font-size:15px">' + (f.cfg.regime === 'banco_horas' ? 'Banco de horas' : 'Hora extra') + '</b><span class="sub">HE ' + f.cfg.he_util + '% · ' + f.cfg.he_descanso + '% · tolerância ' + f.cfg.tolerancia_dia + ' min</span></div></div>';
+    var tabPend = pend.length ? '<h3>Pendências ' + (r.fechado ? 'que estavam em aberto no fechamento' : 'em aberto') + '</h3><p class="sub">Pendência não impede o fechamento: entra como está e continua aparecendo para o colaborador até ser justificada. Se for aceita depois, aparece como retroativo no mês seguinte.</p>' +
+      '<div class="tbl"><table><thead><tr><th>Colaborador</th><th>Dia</th><th>Situação</th><th>Como entra no fechamento</th></tr></thead><tbody>' + pend.map(function (c) {
+        return c.pendencias.map(function (p, i) { return '<tr>' + (i ? '' : '<td rowspan="' + c.pendencias.length + '"><b>' + esc(c.nome) + '</b></td>') + '<td>' + esc(rhDataBr(p.data)) + '</td><td>' + esc(p.msg || p.status) + '</td><td><span class="pill ' + (/falta/.test(p.tratamento) ? 'bad' : 'warn') + '">' + esc(p.tratamento) + '</span></td></tr>'; }).join('');
+      }).join('') + '</tbody></table></div>' + (r.fechado ? '' : '<p><button type="button" class="lnk" id="fIrBat">Resolver na aba Batidas e ajustes →</button></p>') : '';
+    var tabTot = '<h3>Resumo por colaborador</h3><div class="tbl"><table><thead><tr><th>Colaborador</th><th>Regime</th><th>Previstas</th><th>Trabalhadas</th><th>HE ' + f.cfg.he_util + '%</th><th>HE ' + f.cfg.he_descanso + '%</th><th>Atrasos</th><th>Faltas</th><th>Atestado</th><th>Banco (mês / saldo)</th><th>Pend.</th><th>Alertas</th></tr></thead><tbody>' +
+      cols.map(function (c) {
+        var t = c.totais, b = c.banco;
+        return '<tr class="cli" data-c="' + c.id + '"><td><b>' + esc(c.nome) + '</b></td><td>' + (c.regime === 'banco_horas' ? 'banco' : 'hora extra') + '</td><td>' + rhHm(t.previsto) + '</td><td>' + rhHm(t.trabalhado) + '</td><td>' + (t.he50 ? rhHm(t.he50) : '—') + '</td><td>' + (t.he100 ? '<b>' + rhHm(t.he100) + '</b>' : '—') +
+          '</td><td>' + (t.desconto ? rhHm(t.desconto) : '—') + '</td><td' + (t.faltas.length ? ' style="color:var(--bad);font-weight:700"' : '') + '>' + (t.faltas.length || '—') + '</td><td>' + (t.atestados.length || '—') + '</td><td>' +
+          (b ? rhHm(b.credito - b.debito, true) + ' / <b>' + rhHm(b.final, true) + '</b>' + (b.liquidacao.length ? '<span class="sub" style="display:block">' + b.liquidacao.map(function (l) { return (l.tipo === 'pagamento' || l.tipo === 'excedente' ? 'pago ' : l.tipo === 'desconto' ? 'descontado ' : 'perdoado ') + rhHm(l.min); }).join(', ') + '</span>' : '') : '—') +
+          '</td><td' + (c.pendencias.length ? ' style="color:var(--bad);font-weight:700"' : '') + '>' + (c.pendencias.length || '—') + '</td><td' + (c.alertas.length ? ' style="color:var(--warn);font-weight:700"' : '') + '>' + (c.alertas.length || '—') + '</td></tr>';
+      }).join('') + '</tbody></table></div><p class="sub">Clique no colaborador para ver os lançamentos e os alertas.</p>';
+    var retro = f.retroativos && f.retroativos.length ? '<h3>Ajustes retroativos</h3><p class="sub">Aceitos depois do fechamento do mês anterior: a contabilidade acerta nesta folha.</p><div class="tbl"><table><thead><tr><th>Colaborador</th><th>Protocolo</th><th>Ajuste</th><th>Dia</th><th>Mês fechado</th></tr></thead><tbody>' +
+      f.retroativos.map(function (x) { return '<tr><td>' + esc(x.colaborador) + '</td><td class="m">' + esc(x.protocolo) + '</td><td>' + esc(RH_TIPOS_AJ[x.tipo] || x.tipo) + (x.hora ? ' ' + esc(x.hora) : '') + '</td><td>' + esc(rhDataBr(x.data)) + (x.data_fim && x.data_fim !== x.data ? ' a ' + esc(rhDataBr(x.data_fim)) : '') + '</td><td>' + esc(x.mesFechado) + '</td></tr>'; }).join('') + '</tbody></table></div>' : '';
+    var hist = (r.historico || []).length ? '<details class="rh-det"><summary>Histórico deste mês</summary><ul>' + r.historico.map(function (h) { return '<li>' + esc(new Date(h.em).toLocaleString('pt-BR')) + ' · <b>' + esc(h.evento) + '</b> por ' + esc(h.por) + (h.motivo ? ' — ' + esc(h.motivo) : '') + (h.pendencias ? ' (' + h.pendencias + ' pendência(s))' : '') + '</li>'; }).join('') + '</ul></details>' : '';
+    $('rhCorpo').innerHTML = '<div class="cab">' + nav + '</div>' + topo + cards + tabPend + tabTot + retro + hist;
+    $('fAnt').onclick = function () { rhAbaFechamento(rhMesMais(m, -1)); };
+    $('fProx').onclick = function () { rhAbaFechamento(rhMesMais(m, 1)); };
+    if ($('fIrBat')) $('fIrBat').onclick = function () { RH.aba = 'ponto'; RH.mesPonto = m; rhDesenharEmpresa(); };
+    if ($('fPdf')) $('fPdf').onclick = function () { rhPdfLancamentos(f, r.fechado ? { por: r.fechado_por, em: r.fechado_em, hash: r.hash } : null, this); };
+    if ($('fFechar')) $('fFechar').onclick = function () { rhDlgFechar(f, m); };
+    if ($('fReabrir')) $('fReabrir').onclick = function () { rhDlgReabrir(m); };
+    $('rhCorpo').querySelectorAll('tr.cli[data-c]').forEach(function (tr) { tr.onclick = function () { rhDlgLancColab(cols.filter(function (c) { return c.id === +tr.dataset.c; })[0]); }; });
+  }).catch(function (e) { $('rhCorpo').innerHTML = '<div class="card erro">' + esc(e.message) + '</div>'; });
+}
+function rhDlgLancColab(c) {
+  var d = rhDlg();
+  d.innerHTML = '<h2>' + esc(c.nome) + '</h2><p class="sub">' + esc(c.cargo || '') + ' · ' + (c.regime === 'banco_horas' ? 'banco de horas' : 'hora extra') + '</p>' +
+    '<h3>Lançamentos para a folha</h3>' + (c.lancamentos.length ? '<div class="tbl"><table><thead><tr><th>Evento</th><th>Quantidade</th><th>Detalhe</th></tr></thead><tbody>' + c.lancamentos.map(function (l) { return '<tr><td>' + esc(l.evento) + '</td><td><b>' + esc(l.quantidade) + '</b></td><td>' + esc(l.detalhe) + '</td></tr>'; }).join('') + '</tbody></table></div>' : '<p class="sub">Sem lançamentos: jornada cumprida no mês.</p>') +
+    (c.alertas.length ? '<h3>Alertas de jornada</h3><ul>' + c.alertas.map(function (a) { return '<li>' + esc(rhDataBr(a.data)) + ' — ' + esc(a.msg) + '</li>'; }).join('') + '</ul>' : '') +
+    '<div class="ferr"><button type="button" class="btn sec" id="lcX">Fechar</button></div>';
+  d.showModal(); $('lcX').onclick = function () { d.close(); };
+}
+function rhDlgFechar(f, m) {
+  var d = rhDlg(), pend = f.colaboradores.filter(function (c) { return c.pendencias.length; });
+  d.innerHTML = '<h2>Fechar ' + esc(rhMesNome(m)) + '</h2>' +
+    (f.pendencias ? '<div class="card rh-alerta"><b>Há ' + f.pendencias + ' pendência(s) em ' + pend.length + ' colaborador(es):</b> ' + pend.map(function (c) { return esc(c.nome) + ' (' + c.pendencias.length + ')'; }).join(', ') + '.' +
+      '<br>Se fechar agora, elas entram como estão: dia sem batida vira <b>falta</b> e batida faltando conta só as horas com par de batidas. O colaborador continua vendo a pendência e, se for justificada e aceita depois, o acerto sai como retroativo no mês seguinte.</div>'
+      : '<p>Nenhuma pendência. </p>') +
+    '<p>Ao fechar, o mês fica travado: os lançamentos são gravados com código de verificação' + (f.colaboradores.some(function (c) { return c.banco; }) ? ' e o movimento do banco de horas entra no extrato de cada colaborador' : '') + '. Só o administrador pode reabrir, com motivo.</p>' +
+    (f.pendencias ? '<label class="chave"><input type="checkbox" id="fcOk"> Estou ciente das pendências e quero fechar mesmo assim</label>' : '') + '<p class="erro" id="fcE"></p>' +
+    '<div class="ferr">' + (f.pendencias ? '<button type="button" class="btn sec" id="fcVolta">Voltar e resolver as pendências</button>' : '') + '<button type="button" class="btn" id="fcFechar"' + (f.pendencias ? ' disabled' : '') + '>' + (f.pendencias ? 'Fechar com pendências' : 'Fechar o mês') + '</button><button type="button" class="btn sec" id="fcX">Cancelar</button></div>';
+  d.showModal();
+  if ($('fcOk')) $('fcOk').onchange = function () { $('fcFechar').disabled = !this.checked; };
+  if ($('fcVolta')) $('fcVolta').onclick = function () { d.close(); RH.aba = 'ponto'; RH.mesPonto = m; rhDesenharEmpresa(); };
+  $('fcX').onclick = function () { d.close(); };
+  $('fcFechar').onclick = function () {
+    var bt = this; bt.disabled = true; bt.textContent = 'Fechando…';
+    chamar('portalRhFecharMes', TOKEN, RH.emp.empresa.id, m, !!f.pendencias).then(function () { d.close(); rhAbaFechamento(m); })
+      .catch(function (e) { bt.disabled = false; bt.textContent = 'Tentar de novo'; $('fcE').textContent = e.message === 'PENDENCIAS' ? 'Apareceram pendências novas. Recarregue a página.' : e.message; });
+  };
+}
+function rhDlgReabrir(m) {
+  var d = rhDlg();
+  d.innerHTML = '<h2>Reabrir ' + esc(rhMesNome(m)) + '</h2><p>O fechamento continua no histórico. O banco de horas do mês recebe um lançamento de estorno, e o mês precisa ser fechado de novo. Avise a contabilidade se os lançamentos já foram usados na folha.</p>' +
+    '<label class="sub" for="rbM">Motivo (obrigatório)</label><textarea id="rbM" rows="2" maxlength="300" style="width:100%"></textarea><p class="erro" id="rbE"></p>' +
+    '<div class="ferr"><button type="button" class="btn perigo" id="rbOk">Reabrir</button><button type="button" class="btn sec" id="rbX">Cancelar</button></div>';
+  d.showModal(); $('rbX').onclick = function () { d.close(); };
+  $('rbOk').onclick = function () { var bt = this; bt.disabled = true;
+    chamar('portalRhReabrirMes', TOKEN, RH.emp.empresa.id, m, $('rbM').value).then(function () { d.close(); rhAbaFechamento(m); }).catch(function (e) { bt.disabled = false; $('rbE').textContent = e.message; }); };
+}
+// PDF com os lançamentos (jsPDF carregado sob demanda, com verificação de integridade)
+var RH_JSPDF = [['https://cdn.jsdelivr.net/npm/jspdf@2.5.2/dist/jspdf.umd.min.js', 'sha384-en/ztfPSRkGfME4KIm05joYXynqzUgbsG5nMrj/xEFAHXkeZfO3yMK8QQ+mP7p1/'],
+  ['https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.4/dist/jspdf.plugin.autotable.min.js', 'sha384-Xl/CUCfJbzsngMp0CFxkmF0VW/8C160IsGujqeQlIhaGxKz2+JsIGORFqtCPeldF']];
+function rhCarregarJsPdf() {
+  if (window.jspdf && window.jspdf.jsPDF && window.jspdf.jsPDF.API.autoTable) return Promise.resolve();
+  return RH_JSPDF.reduce(function (p, s) { return p.then(function () { return new Promise(function (ok, falha) {
+    var el = document.createElement('script'); el.src = s[0]; el.integrity = s[1]; el.crossOrigin = 'anonymous'; el.onload = ok; el.onerror = function () { falha(new Error('Não foi possível carregar o gerador de PDF. Verifique a internet.')); }; document.head.appendChild(el);
+  }); }); }, Promise.resolve());
+}
+function rhPdfLancamentos(f, fech, bt) {
+  if (bt) { bt.disabled = true; bt.dataset.t = bt.textContent; bt.textContent = 'Gerando o PDF…'; }
+  rhCarregarJsPdf().then(function () {
+    var doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' }), W = 210, y = 14, verde = [15, 107, 85];
+    var cab = function () {
+      doc.setFillColor(15, 107, 85); doc.rect(0, 0, W, 11, 'F'); doc.setTextColor(255); doc.setFont('helvetica', 'bold'); doc.setFontSize(10);
+      doc.text('Farol Ponto · Lançamentos do ponto para a folha', 12, 7); doc.setFont('helvetica', 'normal'); doc.text(f.empresa.cliente + ' · ' + rhMesNome(f.mes), W - 12, 7, { align: 'right' }); doc.setTextColor(30);
+    };
+    cab(); y = 20;
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(15); doc.setTextColor(15, 107, 85); doc.text('Lançamentos para a folha — ' + rhMesNome(f.mes), 12, y); y += 6;
+    doc.setFontSize(9); doc.setTextColor(60); doc.setFont('helvetica', 'normal');
+    doc.text('Empregador: ' + f.empresa.razao + ' · CNPJ ' + (f.empresa.cnpj || '—') + ' · Contabilidade: ' + (f.empresa.contabilidade || '—'), 12, y); y += 4.5;
+    doc.text('Período: ' + rhDataBr(f.de) + ' a ' + rhDataBr(f.ate) + ' · ' + (f.cfg.regime === 'banco_horas' ? 'Banco de horas' : 'Hora extra') + ' (HE ' + f.cfg.he_util + '% dias úteis, ' + f.cfg.he_descanso + '% domingo/feriado/folga) · tolerância ' + f.cfg.tolerancia_dia + ' min/dia', 12, y); y += 4.5;
+    if (fech) { doc.text('Fechado em ' + new Date(fech.em).toLocaleString('pt-BR') + ' por ' + fech.por + ' · código de verificação ' + String(fech.hash).slice(0, 32), 12, y); y += 4.5; }
+    else { doc.setTextColor(180, 35, 24); doc.setFont('helvetica', 'bold'); doc.text('PRÉVIA — mês ainda não fechado: os valores podem mudar.', 12, y); doc.setFont('helvetica', 'normal'); doc.setTextColor(60); y += 4.5; }
+    if (f.pendencias) { doc.setTextColor(180, 35, 24); doc.text(f.pendencias + ' pendência(s) em aberto no fechamento (detalhes em cada colaborador).', 12, y); doc.setTextColor(60); y += 4.5; }
+    y += 2;
+    f.colaboradores.forEach(function (c) {
+      var corpo = c.lancamentos.map(function (l) { return [l.evento, l.quantidade, l.detalhe]; });
+      if (!corpo.length) corpo = [['Sem lançamentos (jornada cumprida)', '—', '']];
+      c.pendencias.forEach(function (p) { corpo.push(['Pendência em aberto: ' + rhDataBr(p.data), p.tratamento, p.msg]); });
+      doc.autoTable({ startY: y, margin: { left: 12, right: 12, top: 16 }, head: [[{ content: [c.nome, 'CPF ' + (/^\d{11}$/.test(c.cpf || '') ? c.cpf.replace(/(\d{3})(\d{3})(\d{3})(\d{2})/, '$1.$2.$3-$4') : '—'), (c.cargo || '') + (c.cbo ? ' (CBO ' + c.cbo + ')' : ''), c.regime === 'banco_horas' ? 'banco de horas' : 'hora extra'].filter(Boolean).join('   ·   '), colSpan: 3 }], ['Evento', 'Quantidade', 'Detalhe']],
+        body: corpo, theme: 'grid', styles: { fontSize: 8, cellPadding: 1.4, lineColor: [210, 218, 214] }, headStyles: { fillColor: verde, textColor: 255, fontSize: 8 },
+        columnStyles: { 0: { cellWidth: 78 }, 1: { cellWidth: 24, halign: 'center', fontStyle: 'bold' }, 2: { cellWidth: 84 } },
+        didParseCell: function (h) { if (h.section === 'head' && h.row.index === 1) { h.cell.styles.fillColor = [227, 241, 236]; h.cell.styles.textColor = [30, 30, 30]; } if (h.section === 'body' && /^Pendência/.test(h.row.raw[0])) h.cell.styles.textColor = [180, 35, 24]; },
+        didDrawPage: function () { cab(); } });
+      y = doc.lastAutoTable.finalY + 4;
+    });
+    if (f.retroativos && f.retroativos.length) {
+      doc.autoTable({ startY: y, margin: { left: 12, right: 12, top: 16 }, head: [[{ content: 'Ajustes retroativos (aceitos depois do fechamento do mês anterior)', colSpan: 4 }], ['Colaborador', 'Protocolo', 'Ajuste', 'Dia']],
+        body: f.retroativos.map(function (x) { return [x.colaborador, x.protocolo, (RH_TIPOS_AJ[x.tipo] || x.tipo) + (x.hora ? ' ' + x.hora : ''), rhDataBr(x.data) + (x.data_fim && x.data_fim !== x.data ? ' a ' + rhDataBr(x.data_fim) : '')]; }),
+        theme: 'grid', styles: { fontSize: 8, cellPadding: 1.4 }, headStyles: { fillColor: verde, textColor: 255 }, didDrawPage: function () { cab(); } });
+    }
+    var n = doc.getNumberOfPages();
+    for (var i = 1; i <= n; i++) { doc.setPage(i); doc.setFontSize(7); doc.setTextColor(110); doc.text('Farol Ponto · Cem Por Um Sistemas · gerado em ' + new Date().toLocaleString('pt-BR'), 12, 290); doc.text('Página ' + i + ' de ' + n, W - 12, 290, { align: 'right' }); }
+    doc.save('Lancamentos ponto ' + f.empresa.cliente.replace(/[^A-Za-z0-9 ]+/g, '').trim() + ' ' + f.mes + (fech ? '' : ' PREVIA') + '.pdf');
+  }).catch(function (e) { alert(e.message); }).then(function () { if (bt) { bt.disabled = false; bt.textContent = bt.dataset.t; } });
 }
 function rhEscalaNome(id) { var x = (RH.emp.escalas || []).filter(function (s) { return s.id === id; })[0]; return x ? x.nome : ''; }
 
@@ -865,6 +1106,8 @@ function rhDlgColab(c) {
     '<label class="rh-l2">Escala de trabalho<select id="cEsc"><option value="">— escolha —</option>' + r.escalas.filter(function (s) { return s.ativo; }).map(function (s) {
       return '<option value="' + s.id + '"' + (c && c.escala_id === s.id ? ' selected' : '') + '>' + esc(s.nome) + ' · ' + rhFmt(s.analise.semanalMin) + '/semana</option>'; }).join('') + '</select></label>' +
     '</div>' +
+    '<label class="rh-l2">Horas a mais e a menos<select id="cReg"><option value="">Segue a empresa (' + (RH.emp.horas && RH.emp.horas.regime === 'banco_horas' ? 'banco de horas' : 'hora extra') + ')</option>' +
+      '<option value="hora_extra"' + (c && c.regime_horas === 'hora_extra' ? ' selected' : '') + '>Hora extra paga no mês</option><option value="banco_horas"' + (c && c.regime_horas === 'banco_horas' ? ' selected' : '') + '>Banco de horas (precisa de acordo assinado)</option></select></label>' +
     '<fieldset class="rh-fs"><legend>Acesso ao ponto</legend><label class="chave"><input type="checkbox" id="cAcesso"' + (!c || c.acesso_ponto !== false ? ' checked' : '') + '>Tem acesso ao app de ponto (login com o CPF)</label>' +
     '<p class="sub">Com acesso, o sistema gera uma senha inicial para enviar pelo WhatsApp. No primeiro login o colaborador cria a senha dele: pelo menos 6 caracteres, com letra, número e um caractere especial (@ . # ! ou $).</p></fieldset>' +
     '<fieldset class="rh-fs"><legend>Onde e como bate o ponto</legend><div class="ferr">' + ck('celular', 'Celular') + ck('tablet', 'Tablet da loja') + ck('pc', 'PC com webcam') + '</div>' +
@@ -901,7 +1144,7 @@ function rhDlgColab(c) {
     if (!cbo) { $('cErr').textContent = 'Escolha o cargo na lista do CBO (digite o código ou parte do nome e clique na ocupação).'; return; }
     this.disabled = true;
     chamar('portalRhSalvarColaborador', TOKEN, r.empresa.id, { id: c ? c.id : null, nome: $('cNome').value, sobrenome: $('cSob').value, cpf: $('cCpf').value, pis: $('cPis').value,
-      cbo: cbo.codigo, cargo: $('cCargo').value || cbo.titulo, acesso_ponto: $('cAcesso').checked, inicio_ponto: $('cIni').value,
+      cbo: cbo.codigo, cargo: $('cCargo').value || cbo.titulo, acesso_ponto: $('cAcesso').checked, regime_horas: $('cReg').value, inicio_ponto: $('cIni').value,
       admissao: $('cAdm').value, celular: $('cCel').value, email: $('cEmail').value, escala_id: +$('cEsc').value, aparelhos: aps,
       so_no_local: $('cLocal').checked, externo: $('cExt').checked, biometria: $('cRec').checked ? 'recusou' : 'pendente' })
       .then(function (x) {
@@ -1237,7 +1480,7 @@ function rhAbaDados() {
     '<label class="rh-l2">Razão social (sai no comprovante de ponto)<input id="dRaz" value="' + esc(e.razao || e.cliente) + '"></label>' +
     '<label>CNPJ (ou CPF do empregador)<span class="rh-cnpj"><input id="dCnpj" inputmode="numeric" value="' + esc(e.cnpj || '') + '"><button type="button" class="btn sec" id="dBusca">Buscar dados</button></span></label>' +
     '<label>CEI / CAEPF / CNO (se houver)<input id="dCei" value="' + esc(e.cei_caepf_cno || '') + '"></label>' +
-    '<label>Tolerância geral por marcação (minutos, até 10 no dia)<input id="dTol" type="number" min="0" max="10" value="' + (c.tolerancia_min != null ? c.tolerancia_min : 5) + '"></label>' +
+    '<p class="sub" style="align-self:end">Tolerância, hora extra e banco de horas: aba <b>Horas extras e banco</b>.</p>' +
     '<label class="rh-l2">Endereço<input id="dEnd" value="' + esc(c.endereco || '') + '"></label>' +
     '<label>Início do ponto eletrônico<input id="dIni" type="date" value="' + esc(c.inicio_ponto || '') + '"></label><p class="sub" style="align-self:end">Antes desta data o mês mostra só o que a escala prevê; depois, as batidas de verdade.</p></div>' +
     '<fieldset class="rh-fs"><legend>Local de trabalho (geocerca)</legend><div class="rh-g4">' +
@@ -1265,7 +1508,7 @@ function rhAbaDados() {
     var b = this; b.disabled = true; $('dErr').textContent = ''; $('dOkMsg').textContent = '';
     var lat = $('dLat').value.replace(',', '.'), lng = $('dLng').value.replace(',', '.');
     chamar('portalRhSalvarEmpresa', TOKEN, e.id, { razao: $('dRaz').value, cnpj: $('dCnpj').value, cei_caepf_cno: $('dCei').value, endereco: $('dEnd').value,
-      config: { inicio_ponto: $('dIni').value, tolerancia_min: +$('dTol').value, exige_rosto: $('dRosto').checked, permite_pin: $('dPin').checked, geocerca: lat && lng ? { lat: +lat, lng: +lng, raio_m: +$('dRaio').value } : null } })
+      config: { inicio_ponto: $('dIni').value, tolerancia_min: c.tolerancia_min != null ? c.tolerancia_min : 5, exige_rosto: $('dRosto').checked, permite_pin: $('dPin').checked, geocerca: lat && lng ? { lat: +lat, lng: +lng, raio_m: +$('dRaio').value } : null } })
       .then(function () { b.disabled = false; telaRhEmpresa(e.id, 'dados'); })
       .catch(function (x) { b.disabled = false; $('dErr').textContent = x.message; });
   };
@@ -4001,7 +4244,7 @@ function guiaAuto() {
   }
 
   /* ---------------- calculadoras (SN e LP) ---------------- */
-  window.VERSAO_PORTAL = '1.54';
+  window.VERSAO_PORTAL = '1.55';
   window.BASE_CALC = /(^|\.)github\.io$|^farol\.test$/.test(location.hostname) ? 'calc/' : 'https://cpusiscode.github.io/FAROL.CONTABIL/calc/';
   var CALC_SEL = null;
   function quadro(regime, id) {

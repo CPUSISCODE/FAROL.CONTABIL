@@ -134,10 +134,10 @@ textarea { min-height: 80px; resize: vertical; }
 'use strict';
 /* ================= Farol Ponto — app do colaborador (Cem Por Um Sistemas) ================= */
 var API = 'https://cidvuirvojpsmukfxpll.supabase.co/functions/v1/farol';
-var VERSAO_PONTO = '1.0';
+var VERSAO_PONTO = '1.1';
 var S = { token: '', perfil: null, senhaLogin: '', hoje: null, aba: 'inicio', mes: '', stream: null, modelos: null, instalar: null };
 var NOMES = ['Entrada', 'Saída para o intervalo', 'Volta do intervalo', 'Saída'];
-var TIPOS = { inclusao: 'Batida esquecida', atestado: 'Atestado médico', falta_justificada: 'Falta justificada', desconsiderar: 'Desconsiderar batida errada', abono: 'Abono', folga: 'Folga compensatória', ferias: 'Férias' };
+var TIPOS = { folga: 'Troca de folga / folga compensatória', inclusao: 'Batida esquecida', atestado: 'Atestado médico', falta_justificada: 'Falta justificada', desconsiderar: 'Desconsiderar batida errada', abono: 'Abono', folga: 'Folga compensatória', ferias: 'Férias' };
 var SIT = { ok: 'Completo', incompleto: 'Incompleto', ausente: 'Sem batidas', justificado: 'Justificado', aguardando: 'Aguardando gestor', folga: 'Folga', em_andamento: 'Hoje', futuro: '—', fora: '—',
   pendente: 'Aguardando gestor', aprovado: 'Aceita', recusado: 'Recusada', cancelado: 'Cancelada' };
 var SEMANA = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
@@ -150,6 +150,22 @@ function ler(k) { try { return localStorage.getItem(k) || ''; } catch (e) { retu
 function br(iso) { return iso ? iso.slice(8, 10) + '/' + iso.slice(5, 7) + '/' + iso.slice(0, 4) : ''; }
 function brCurto(iso) { var d = new Date(iso + 'T12:00:00Z'); return SEMANA[d.getUTCDay()] + ' ' + iso.slice(8, 10) + '/' + iso.slice(5, 7); }
 function dataHora(ts) { if (!ts) return ''; var d = new Date(ts); return d.toLocaleDateString('pt-BR') + ' ' + d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }); }
+function hm(m, sinal) { m = Math.round(m || 0); var s = m < 0 ? '-' : (sinal && m > 0 ? '+' : ''); m = Math.abs(m); return s + Math.floor(m / 60) + ':' + ('0' + (m % 60)).slice(-2); }
+function mesAno(m) { return m ? m.slice(5, 7) + '/' + m.slice(0, 4) : ''; }
+// resumo das horas: banco de horas (saldo) ou hora extra do mês
+function blocoHoras(hr, titulo) {
+  if (!hr) return '';
+  var m = hr.mes, cor = function (v) { return v > 0 ? 'var(--ok)' : v < 0 ? 'var(--erro)' : 'var(--txt)'; };
+  if (hr.regime === 'banco_horas' && hr.banco) {
+    var b = hr.banco;
+    return '<div class="cartao"><h2>' + (titulo || 'Meu banco de horas') + '</h2><div style="display:flex;align-items:baseline;gap:10px"><span class="relogio" style="font-size:38px;color:' + cor(b.saldo) + '">' + hm(b.saldo, true) + '</span><span class="fraco">saldo' + (b.periodo ? ' · período até ' + mesAno(b.periodo.fim) : '') + '</span></div>' +
+      '<div class="chips"><div class="chip" style="cursor:default">Horas a mais no mês<b style="color:var(--ok)">' + (b.credito ? '+' : '') + hm(b.credito) + '</b></div><div class="chip" style="cursor:default">Horas a menos no mês<b style="color:var(--erro)">' + (b.debito ? '-' : '') + hm(b.debito) + '</b></div></div>' +
+      '<p class="fraco" style="margin:8px 0 0">Saldo dos meses fechados: ' + hm(b.fechado, true) + '. O mês atual entra no saldo quando o RH fechar o mês. No fim do período o saldo positivo é pago como hora extra.</p></div>';
+  }
+  return '<div class="cartao"><h2>' + (titulo || 'Minhas horas no mês') + '</h2><div class="chips"><div class="chip" style="cursor:default">Trabalhadas<b>' + hm(m.trabalhado) + '</b></div><div class="chip" style="cursor:default">Previstas até hoje<b>' + hm(m.previsto) + '</b></div>' +
+    '<div class="chip" style="cursor:default">Horas extras<b style="color:var(--ok)">' + hm(m.extra) + '</b></div><div class="chip" style="cursor:default">Horas a menos<b style="color:' + (m.debito ? 'var(--erro)' : 'var(--txt)') + '">' + hm(m.debito) + '</b></div></div>' +
+    '<p class="fraco" style="margin:8px 0 0">Valores até agora; o RH confere no fechamento do mês. Pode entrar e sair em outro horário, desde que cumpra as horas do dia e o intervalo.</p></div>';
+}
 function previstoTxt(p) { if (!p || !p.trabalha) return 'Folga'; return [p.e1 && p.s1 ? p.e1 + '–' + p.s1 : '', p.e2 && p.s2 ? p.e2 + '–' + p.s2 : ''].filter(Boolean).join(' · ') || 'Trabalho'; }
 function etq(st, txt) { return '<span class="etq ' + esc(st) + '">' + esc(txt || SIT[st] || st) + '</span>'; }
 function mascaraCpf(v) { v = v.replace(/\D/g, '').slice(0, 11); return v.replace(/^(\d{3})(\d)/, '$1.$2').replace(/^(\d{3})\.(\d{3})(\d)/, '$1.$2.$3').replace(/\.(\d{3})(\d)/, '.$1-$2'); }
@@ -441,7 +457,7 @@ function desenhaInicio() {
     (pend ? '<div class="cartao" style="border-color:rgba(180,35,24,.35)"><h2>⚠️ ' + pend + ' dia' + (pend > 1 ? 's' : '') + ' com pendência</h2>' +
       '<p class="fraco" style="margin:0 0 10px">Faltou batida ou o dia ficou sem ponto. Justifique para o gestor do RH analisar.</p>' +
       h.pendencias.slice(0, 3).map(linhaPendencia).join('') + (pend > 3 ? '<button class="btn sec" id="btVerPend">Ver todas</button>' : '') + '</div>' : '') +
-    (instalado() ? '' : blocoInstalar());
+    blocoHoras(h.horas) + (instalado() ? '' : blocoInstalar());
   if ($('btInstalar')) { if (S.instalar) $('btInstalar').style.display = 'block'; $('btInstalar').onclick = function () { if (S.instalar) { S.instalar.prompt(); S.instalar = null; this.style.display = 'none'; } }; }
   if ($('btBater')) $('btBater').onclick = telaBater;
   if ($('btVerPend')) $('btVerPend').onclick = function () { irAba('pendencias'); };
@@ -557,6 +573,7 @@ function justificar(d) {
   ops.push(['inclusao', 'Esqueci de bater', 'Informe o horário em que você bateria. O gestor confere e aceita ou não.']);
   if (d.status === 'ausente') {
     ops.push(['atestado', 'Atestado médico', 'Doença ou acidente. Anexe a foto ou o PDF do atestado.']);
+    ops.push(['folga', 'Troca de folga / folga compensatória', 'Combinei com o gestor de folgar neste dia (troca de folga' + (S.hoje && S.hoje.horas && S.hoje.horas.regime === 'banco_horas' ? ' ou uso do banco de horas' : '') + ').']);
     ops.push(['falta_justificada', 'Falta justificada', 'Outro motivo (ex.: casamento, falecimento na família, doação de sangue). Pode anexar um documento.']);
   }
   if (temBatidas) ops.push(['desconsiderar', 'Bati errado', 'Pedir para desconsiderar uma batida feita por engano.']);
@@ -574,11 +591,11 @@ function justificar(d) {
         var i = x[0];
         return '<div class="slot"><input type="checkbox" id="jS' + i + '" checked><label for="jS' + i + '" style="margin:0;flex:1;color:var(--txt)">' + NOMES[i] + '</label><input type="time" id="jH' + i + '" value="' + esc(x[1] || '') + '"></div>';
       }).join('') + '<p class="fraco" style="margin:4px 0 0">Cada horário vira uma solicitação com protocolo próprio.</p>';
-    } else if (tipo === 'atestado' || tipo === 'falta_justificada') {
+    } else if (tipo === 'atestado' || tipo === 'falta_justificada' || tipo === 'folga') {
       c.innerHTML = '<div class="linha2"><div><label for="jIni">Primeiro dia</label><input type="date" id="jIni" value="' + d.data + '"></div><div><label for="jFim">Último dia</label><input type="date" id="jFim" value="' + d.data + '"></div></div>' +
-        '<label for="jArq">' + (tipo === 'atestado' ? 'Foto ou PDF do atestado (obrigatório)' : 'Documento (opcional)') + '</label>' +
+        (tipo === 'folga' ? '<input type="file" id="jArq" class="oculto">' : '<label for="jArq">' + (tipo === 'atestado' ? 'Foto ou PDF do atestado (obrigatório)' : 'Documento (opcional)') + '</label>' +
         '<input type="file" id="jArq" accept="image/*,application/pdf">' +
-        '<p class="fraco" style="margin:4px 0 0">No celular você pode tirar a foto na hora. O documento fica guardado com um código de verificação (SHA-256).</p>';
+        '<p class="fraco" style="margin:4px 0 0">No celular você pode tirar a foto na hora. O documento fica guardado com um código de verificação (SHA-256).</p>');
     } else if (tipo === 'desconsiderar') {
       c.innerHTML = '<label for="jBat">Qual batida foi por engano?</label><select id="jBat">' + (d.batidas || []).map(function (b) { return '<option value="' + b.id + '">' + esc(b.hora) + (b.nsr ? ' · NSR ' + b.nsr : '') + '</option>'; }).join('') + '</select>' +
         '<p class="fraco" style="margin:4px 0 0">A batida original nunca é apagada: ela só deixa de contar se o gestor aceitar.</p>';
@@ -667,6 +684,11 @@ function detalheSolicitacao(a) {
 /* ---------------- espelho do mês ---------------- */
 function mesTxt(m) { var n = MESES[Number(m.slice(5, 7)) - 1]; return n.charAt(0).toUpperCase() + n.slice(1) + ' de ' + m.slice(0, 4); }
 function mudaMes(m, n) { var a = Number(m.slice(0, 4)), b = Number(m.slice(5, 7)) - 1 + n; a += Math.floor(b / 12); b = ((b % 12) + 12) % 12; return a + '-' + String(b + 1).padStart(2, '0'); }
+function horasDia(x) {
+  if (!x || !x.trabalhado && !x.debito) return '';
+  return '<b>' + hm(x.trabalhado) + '</b>' + (x.extra ? '<br><span style="color:var(--ok)">+' + hm(x.extra) + '</span>' : '') + (x.debito ? '<br><span style="color:var(--erro)">-' + hm(x.debito) + '</span>' : '') +
+    ((x.alertas || []).length ? '<br><span title="' + esc(x.alertas.join(' ')) + '" style="color:var(--alerta)">⚠</span>' : '');
+}
 function telaEspelho() {
   if (!S.mes) S.mes = (S.hoje ? S.hoje.hoje : new Date().toISOString()).slice(0, 7);
   $('tela').innerHTML = '<div class="cartao"><div style="display:flex;align-items:center;gap:8px"><button class="btn peq sec" id="mAnt">‹</button><h2 style="flex:1;text-align:center;margin:0">' + mesTxt(S.mes) + '</h2><button class="btn peq sec" id="mProx">›</button></div>' +
@@ -679,12 +701,13 @@ function telaEspelho() {
     if (!dias.length) { $('espCorpo').innerHTML = '<p class="fraco" style="text-align:center">Nenhum dia de ponto neste mês.</p>'; return; }
     var ok = r.dias.filter(function (d) { return d.status === 'ok'; }).length, pend = r.dias.filter(function (d) { return ['incompleto', 'ausente', 'aguardando'].indexOf(d.status) >= 0; }).length;
     $('espCorpo').innerHTML = '<p class="fraco">' + ok + ' dia(s) completos · ' + pend + ' com pendência · toque num dia pendente para justificar.</p>' +
-      '<table class="tab"><tr><th>Dia</th><th>Escala</th><th>Batidas</th><th></th></tr>' +
-      r.dias.map(function (d) {
+      '<table class="tab"><tr><th>Dia</th><th>Escala</th><th>Batidas</th><th>Horas</th><th></th></tr>' +
+      r.dias.filter(function (d) { return d.status !== 'fora'; }).map(function (d) {
         var pode = ['incompleto', 'ausente'].indexOf(d.status) >= 0;
         return '<tr' + (pode ? ' class="clic" data-just="' + d.data + '"' : '') + '><td><b>' + esc(brCurto(d.data)) + '</b></td><td>' + esc(previstoTxt(d.previsto)) + '</td><td>' +
-          esc((d.batidas || []).map(function (b) { return b.hora; }).join(' ')) + '</td><td>' + (d.status === 'futuro' ? '' : etq(d.status)) + '</td></tr>';
+          esc((d.batidas || []).map(function (b) { return b.hora; }).join(' ')) + '</td><td>' + horasDia(d.horas) + '</td><td>' + (d.status === 'futuro' ? '' : etq(d.status)) + '</td></tr>';
       }).join('') + '</table>';
+    $('espCorpo').insertAdjacentHTML('afterbegin', blocoHoras(r.horas, r.horas && r.horas.regime === 'banco_horas' ? 'Banco de horas' : 'Horas do mês').replace('class="cartao"', 'class="cartao" style="margin:10px 0;background:var(--fundo)"'));
     ligarPendencias();
   }).catch(function (e) { $('espCorpo').innerHTML = '<div class="msg erro">' + esc(e.message) + '</div>'; });
 }

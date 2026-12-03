@@ -2,7 +2,8 @@
 // batida (rosto com prova de vida + GPS), comprovante, pendências e solicitações de ajuste com protocolo e histórico.
 // Entra pela ação "ponto" da função farol; não usa a sessão do portal.
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.45.4';
-import { senhaValida, diaPrevisto, apurarDiaPonto, PENDENTE, diaLocal, horaLocal, addDias, NOMES_BATIDA } from './rh.ts';
+import { senhaValida, diaPrevisto, PENDENTE, diaLocal, horaLocal, addDias, segundaDe, NOMES_BATIDA } from './rh.ts';
+import { cfgHoras, apurarColaborador, periodoBanco } from './horas.ts';
 
 type Ctx = {
   db: SupabaseClient;
@@ -136,24 +137,32 @@ export function criarPonto(ctx: Ctx) {
     return perfil(e, { ...c, pin_hash: 'x' });
   }
 
-  // batidas, ajustes, escala e dias sem expediente de um período
+  // batidas, ajustes, escala e dias sem expediente de um período (com uma semana de folga, para a conta da troca de folga)
   async function dadosPeriodo(c: any, de: string, ate: string) {
+    const de2 = segundaDe(de), ate2 = addDias(segundaDe(ate), 6);
     const [{ data: marc }, { data: aj }, { data: esc }, { data: dias }] = await Promise.all([
-      db.from('rh_marcacoes').select('id, nsr, data_hora').eq('colaborador_id', c.id).gte('data_hora', de + 'T05:00:00Z').lt('data_hora', addDias(ate, 1) + 'T05:00:00Z').order('data_hora'),
-      db.from('rh_ajustes').select('*').eq('colaborador_id', c.id).gte('data', addDias(de, -60)).lte('data', ate).order('criado_em', { ascending: false }),
+      db.from('rh_marcacoes').select('id, nsr, data_hora, metodo, dist_m').eq('colaborador_id', c.id).gte('data_hora', de2 + 'T05:00:00Z').lt('data_hora', addDias(ate2, 1) + 'T05:00:00Z').order('data_hora'),
+      db.from('rh_ajustes').select('*').eq('colaborador_id', c.id).gte('data', addDias(de2, -60)).lte('data', ate2).order('criado_em', { ascending: false }),
       c.escala_id ? db.from('rh_escalas').select('*').eq('id', c.escala_id).maybeSingle() : Promise.resolve({ data: null }),
-      db.from('rh_feriados').select('data, nome, tipo, empresa_id').or('empresa_id.is.null,empresa_id.eq.' + c.empresa_id).gte('data', de).lte('data', ate),
+      db.from('rh_feriados').select('data, nome, tipo, empresa_id').or('empresa_id.is.null,empresa_id.eq.' + c.empresa_id).gte('data', de2).lte('data', ate2),
     ]);
     return { marc: marc || [], aj: aj || [], esc, dias: dias || [] };
   }
   function apurarPeriodo(c: any, e: any, de: string, ate: string, d: any) {
-    const ini = String(c.inicio_ponto || e.config?.inicio_ponto || ''), out: any[] = [];
-    for (let x = de; x <= ate; x = addDias(x, 1)) {
-      if (!ini || x < ini || (c.admissao && x < c.admissao) || (c.demissao && x > c.demissao)) continue;
-      const col = d.dias.find((f: any) => f.data === x && f.tipo === 'folga_coletiva'), fer = d.dias.find((f: any) => f.data === x && f.tipo !== 'folga_coletiva');
-      const batidas = d.marc.filter((m: any) => diaLocal(m.data_hora) === x).map((m: any) => ({ id: m.id, hora: horaLocal(m.data_hora), nsr: m.nsr }));
-      const r = apurarDiaPonto({ data: x, previsto: diaPrevisto(d.esc, x), coletiva: col?.nome, feriado: fer?.nome, batidas, ajustes: d.aj, hoje: hojeAc() });
-      out.push({ ...r, previsto: diaPrevisto(d.esc, x), batidas });
+    const r = apurarColaborador({ colab: c, empresa: e, escala: d.esc, de, ate, marc: d.marc, ajustes: d.aj, diasEsp: d.dias, hoje: hojeAc(), cfg: cfgHoras(e.config?.horas) });
+    const dias = r.dias.filter((x: any) => !x.fora).map((x: any) => ({ data: x.data, status: x.status, msg: x.msg, esperadas: x.esperadas, feitas: x.feitas, previsto: x.previsto,
+      batidas: x.batidas.map((b: any) => ({ id: b.id, hora: b.hora, nsr: b.nsr })), aguardando: x.aguardando,
+      horas: { previsto: x.jornada.previsto, trabalhado: x.jornada.trabalhado, extra: x.jornada.extra + x.jornada.extraDescanso, debito: x.jornada.debito + x.jornada.compensacao, intervalo: x.jornada.intervalo, alertas: x.jornada.alertas } }));
+    return { dias, regime: r.regime, tot: r.tot };
+  }
+  // resumo de horas para o colaborador: hora extra do mês ou banco de horas (saldo fechado + mês corrente)
+  async function resumoHoras(c: any, e: any, r: { regime: string; tot: any }) {
+    const cfg = cfgHoras(e.config?.horas);
+    const out: any = { regime: r.regime, mes: { previsto: r.tot.previsto, trabalhado: r.tot.trabalhado, extra: r.tot.extra + r.tot.extraDescanso, debito: r.tot.debito + r.tot.compensacao } };
+    if (r.regime === 'banco_horas') {
+      const { data: l } = await db.from('rh_banco_horas').select('minutos').eq('colaborador_id', c.id);
+      const fechado = (l || []).reduce((s: number, x: any) => s + x.minutos, 0);
+      out.banco = { fechado, credito: r.tot.bancoCredito, debito: r.tot.bancoDebito, saldo: fechado + r.tot.bancoCredito - r.tot.bancoDebito, periodo: periodoBanco(cfg, hojeAc().slice(0, 7)) };
     }
     return out;
   }
@@ -163,9 +172,10 @@ export function criarPonto(ctx: Ctx) {
   // tela inicial do app: batidas de hoje, próxima batida, pendências dos últimos 45 dias e solicitações
   async function pontoHoje(token: unknown) {
     const { c, e } = await sessao(token);
-    const h = hojeAc(), de = addDias(h, -45);
+    const h = hojeAc(), mes1 = h.slice(0, 7) + '-01', de = addDias(h, -45) < mes1 ? addDias(h, -45) : mes1;
     const d = await dadosPeriodo(c, de, h);
-    const dias = apurarPeriodo(c, e, de, h, d);
+    const ap = apurarPeriodo(c, e, de, h, d), dias = ap.dias;
+    const apMes = apurarPeriodo(c, e, mes1, h, d);
     const hojeD = dias.find((x) => x.data === h);
     const prev = diaPrevisto(d.esc, h), batHoje = d.marc.filter((m: any) => diaLocal(m.data_hora) === h);
     const esperadas = prev.trabalha ? (prev.e2 && prev.s2 ? 4 : 2) : 0;
@@ -175,6 +185,7 @@ export function criarPonto(ctx: Ctx) {
       batidasHoje: batHoje.map((m: any) => ({ id: m.id, nsr: m.nsr, hora: horaLocal(m.data_hora) })), proxima, situacaoHoje: hojeD?.status || 'fora',
       pendencias: dias.filter((x) => PENDENTE(x.status)).reverse(),
       solicitacoes: d.aj.slice(0, 30).map(solic),
+      horas: await resumoHoras(c, e, apMes),
     };
   }
 
@@ -238,11 +249,13 @@ export function criarPonto(ctx: Ctx) {
     const m = /^\d{4}-\d{2}$/.test(String(mes)) ? String(mes) : hojeAc().slice(0, 7);
     const de = m + '-01', ate = addDias(addDias(de, 32).slice(0, 7) + '-01', -1);
     const d = await dadosPeriodo(c, de, ate);
-    return { mes: m, dias: apurarPeriodo(c, e, de, ate, d), solicitacoes: d.aj.filter((a: any) => a.data >= de).map(solic) };
+    const ap = apurarPeriodo(c, e, de, ate < hojeAc() ? ate : hojeAc() < de ? de : ate, d);
+    const ap2 = ate > hojeAc() && hojeAc() >= de ? apurarPeriodo(c, e, de, ate, d) : ap;
+    return { mes: m, dias: ap2.dias, horas: await resumoHoras(c, e, ap), solicitacoes: d.aj.filter((a: any) => a.data >= de).map(solic) };
   }
 
   // solicitação de ajuste feita pelo colaborador (sempre vai para o gestor aceitar ou recusar)
-  const TIPOS: Record<string, string> = { inclusao: 'Batida esquecida', atestado: 'Atestado médico', falta_justificada: 'Falta justificada', desconsiderar: 'Desconsiderar batida errada' };
+  const TIPOS: Record<string, string> = { inclusao: 'Batida esquecida', atestado: 'Atestado médico', falta_justificada: 'Falta justificada', desconsiderar: 'Desconsiderar batida errada', folga: 'Troca de folga / folga compensatória' };
   async function pontoSolicitar(token: unknown, s: any) {
     const { c, e } = await sessao(token);
     const tipo = String(s?.tipo || '');
@@ -264,7 +277,7 @@ export function criarPonto(ctx: Ctx) {
       if (!m || diaLocal(m.data_hora) !== data) throw new Error('Escolha a batida que deve ser desconsiderada.');
       linha.marcacao_id = m.id; linha.hora = horaLocal(m.data_hora);
     }
-    if (tipo === 'atestado' || tipo === 'falta_justificada') {
+    if (tipo === 'atestado' || tipo === 'falta_justificada' || tipo === 'folga') {
       const fim = String(s?.data_fim || data);
       if (!/^\d{4}-\d{2}-\d{2}$/.test(fim) || fim < data) throw new Error('O último dia precisa ser igual ou depois do primeiro.');
       if (addDias(data, 30) < fim) throw new Error('Período de no máximo 30 dias por solicitação.');

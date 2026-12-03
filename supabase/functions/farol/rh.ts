@@ -1,6 +1,8 @@
 // Farol Contábil — RH: colaboradores, escalas e ponto eletrônico (REP-P, Portaria MTP 671/2021).
 // Etapa 1 (03/12/2026): empresas, escalas (já com a 5x2 da EC 141/2026) e colaboradores. Só a equipe CPUSIS.
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.45.4';
+import { cfgHoras, apurarColaborador, periodoBanco, mesAnterior, lancamentos, fmtH, type CfgHoras } from './horas.ts';
+const sha256Hex = async (s: string) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)))).map((b) => b.toString(16).padStart(2, '0')).join('');
 
 type Sessao = { login: string; nome: string; contabs: string[]; empresa?: { contabilidade: string; cliente: string } | null; perfil?: string };
 type Ctx = {
@@ -387,7 +389,7 @@ export function criarRh(ctx: Ctx) {
     erroDb(e1); erroDb(e2);
     const escalas = (esc || []).map((x: any) => ({ ...x, analise: validarEscala(x) }));
     const tit = await titulosCbo((col || []).map((c: any) => c.cbo));
-    return { empresa: e, escalas, colaboradores: (col || []).map((c: any) => ({ ...limpaColab(c), cbo_titulo: tit[c.cbo] || '' })), modelos: MODELOS, regra: regraJornada(hoje()), regraEscalas: regraJornada(refEscalas()), fases: FASES, hoje: hoje() };
+    return { horas: cfgHoras(e.config?.horas), empresa: e, escalas, colaboradores: (col || []).map((c: any) => ({ ...limpaColab(c), cbo_titulo: tit[c.cbo] || '' })), modelos: MODELOS, regra: regraJornada(hoje()), regraEscalas: regraJornada(refEscalas()), fases: FASES, hoje: hoje() };
   }
 
   async function portalRhSalvarEmpresa(token: unknown, id: unknown, d: any) {
@@ -397,6 +399,7 @@ export function criarRh(ctx: Ctx) {
     if (cnpj && cnpj.length !== 14 && cnpj.length !== 11) throw new Error('CNPJ (ou CPF do empregador) inválido.');
     const c = d?.config || {};
     const config = {
+      ...(e.config || {}),
       endereco: txt(d?.endereco ?? e.config?.endereco, 300),
       inicio_ponto: /^\d{4}-\d{2}-\d{2}$/.test(String(c.inicio_ponto ?? e.config?.inicio_ponto ?? '')) ? String(c.inicio_ponto ?? e.config?.inicio_ponto) : '',
       tolerancia_min: Math.max(0, Math.min(10, Number(c.tolerancia_min ?? 5))),
@@ -528,33 +531,16 @@ export function criarRh(ctx: Ctx) {
     await cpusis(token);
     const e = await empresa(empresaId);
     const m = /^\d{4}-\d{2}$/.test(String(mes)) ? String(mes) : hoje().slice(0, 7);
-    const de = m + '-01', ate = addDias(addDias(de, 32).slice(0, 7) + '-01', -1);
-    const [{ data: col }, { data: esc }, dias] = await Promise.all([
-      db.from('rh_colaboradores').select('id, nome, sobrenome, cargo, escala_id, admissao, demissao, inicio_ponto, ativo, login, biometria').eq('empresa_id', e.id).order('nome'),
-      db.from('rh_escalas').select('*').eq('empresa_id', e.id),
-      diasSemExpediente(e.id, de, ate),
-    ]);
-    const ids = (col || []).map((c: any) => c.id);
-    const [{ data: marc }, { data: aj }] = ids.length ? await Promise.all([
-      db.from('rh_marcacoes').select('id, colaborador_id, nsr, data_hora, metodo, origem, dist_m, rosto_score').in('colaborador_id', ids).gte('data_hora', de + 'T05:00:00Z').lt('data_hora', addDias(ate, 1) + 'T05:00:00Z').order('data_hora'),
-      db.from('rh_ajustes').select('*').in('colaborador_id', ids).gte('data', addDias(de, -31)).lte('data', ate),
-    ]) : [{ data: [] }, { data: [] }];
-    const ipE = String(e.config?.inicio_ponto || ''), h = hoje();
-    const lista = (col || []).filter((c: any) => c.ativo || (c.demissao && c.demissao >= de)).map((c: any) => {
-      const escala = (esc || []).find((x: any) => x.id === c.escala_id), ini = String(c.inicio_ponto || ipE || '');
-      const mm = (marc || []).filter((x: any) => x.colaborador_id === c.id), aa = (aj || []).filter((x: any) => x.colaborador_id === c.id);
-      const out: any[] = [];
-      for (let x = de; x <= ate; x = addDias(x, 1)) {
-        const fora = !ini || x < ini || (c.admissao && x < c.admissao) || (c.demissao && x > c.demissao);
-        const col2 = dias.find((f: any) => f.data === x && f.tipo === 'folga_coletiva'), fer = dias.find((f: any) => f.data === x && f.tipo !== 'folga_coletiva');
-        const batidas = mm.filter((b: any) => diaLocal(b.data_hora) === x).map((b: any) => ({ id: b.id, hora: horaLocal(b.data_hora), nsr: b.nsr, metodo: b.metodo, dist: b.dist_m }));
-        if (fora) { out.push({ data: x, status: 'fora', batidas }); continue; }
-        out.push({ ...apurarDiaPonto({ data: x, previsto: diaPrevisto(escala, x), coletiva: col2?.nome, feriado: fer?.nome, batidas, ajustes: aa, hoje: h }), batidas });
-      }
-      return { id: c.id, nome: [c.nome, c.sobrenome].filter(Boolean).join(' '), cargo: c.cargo, inicioPonto: ini, login: c.login, biometria: c.biometria, dias: out,
-        pendentes: out.filter((d) => PENDENTE(d.status)).length };
-    });
-    return { mes: m, inicio: de, fim: ate, hoje: h, colaboradores: lista };
+    const de = m + '-01', ate = addDias(addDias(de, 32).slice(0, 7) + '-01', -1), h = hoje(), cfg = cfgDe(e);
+    const d = await carregarApuracao(e, de, ate);
+    const ipE = String(e.config?.inicio_ponto || '');
+    const { data: f } = await db.from('rh_fechamentos').select('status, fechado_em, fechado_por').eq('empresa_id', e.id).eq('mes', m).maybeSingle();
+    const lista = apurarTodos(e, d, de, ate, cfg, h).map((x: any) => ({
+      id: x.c.id, nome: nomeC(x.c), cargo: x.c.cargo, inicioPonto: String(x.c.inicio_ponto || ipE || ''), login: x.c.login, biometria: x.c.biometria, regime: x.regime,
+      dias: x.dias.map((y: any) => ({ data: y.data, status: y.status, msg: y.msg, esperadas: y.esperadas, feitas: y.feitas, batidas: y.batidas, previsto: y.previsto,
+        efetivas: (y.efetivas || []).map((z: any) => z.hora + (z.origem === 'inclusao' ? '(I)' : '')), jornada: y.jornada })),
+      pendentes: x.tot.pendentes.length, tot: { previsto: x.tot.previsto, trabalhado: x.tot.trabalhado, extra: x.tot.extra + x.tot.extraDescanso, debito: x.tot.debito, alertas: x.tot.alertas.length } }));
+    return { mes: m, inicio: de, fim: ate, hoje: h, colaboradores: lista, fechamento: f || null };
   }
   async function portalRhSolicitacoes(token: unknown, empresaId: unknown, filtro: unknown) {
     await cpusis(token);
@@ -617,6 +603,197 @@ export function criarRh(ctx: Ctx) {
     return { protocolo: a.protocolo, eventos: data || [] };
   }
 
+  // ---------- horas extras, banco de horas e fechamento do mês
+  const cfgDe = (e: any) => cfgHoras(e.config?.horas);
+  async function portalRhSalvarHoras(token: unknown, empresaId: unknown, x: any) {
+    const s = await cpusis(token);
+    const e = await empresa(empresaId);
+    const novo = cfgHoras(x, true), antigo = cfgDe(e);
+    // o período do banco não muda no meio: só se nenhum mês dele estiver fechado
+    if (antigo.regime === 'banco_horas' && antigo.banco.inicio && (antigo.banco.inicio !== novo.banco.inicio || antigo.banco.meses !== novo.banco.meses)) {
+      const { data: f } = await db.from('rh_fechamentos').select('mes').eq('empresa_id', e.id).eq('status', 'fechado').gte('mes', antigo.banco.inicio.slice(0, 7)).limit(1);
+      if ((f || []).length) throw new Error('O banco de horas já tem mês fechado neste período. Para mudar o início ou a duração, reabra os meses ou espere o fim do período.');
+    }
+    erroDb((await db.from('rh_empresas').update({ config: { ...(e.config || {}), horas: novo }, atualizado_em: new Date().toISOString() }).eq('id', e.id)).error);
+    await logAcesso(s.login, 'rh-horas-config', e.cliente + ' · ' + novo.regime);
+    return novo;
+  }
+  // carrega tudo o que a apuração precisa (com folga de uma semana antes e depois, para a conta da troca de folga)
+  async function carregarApuracao(e: any, de: string, ate: string, colabIds?: number[]) {
+    let qc = db.from('rh_colaboradores').select('*').eq('empresa_id', e.id).order('nome');
+    if (colabIds) qc = qc.in('id', colabIds);
+    const [{ data: col }, { data: esc }] = await Promise.all([qc, db.from('rh_escalas').select('*').eq('empresa_id', e.id)]);
+    const ids = (col || []).map((c: any) => c.id);
+    const de2 = segundaDe(de), ate2 = addDias(segundaDe(ate), 6);
+    const [{ data: marc }, { data: aj }, diasEsp] = ids.length ? await Promise.all([
+      db.from('rh_marcacoes').select('id, colaborador_id, nsr, data_hora, metodo, origem, dist_m').in('colaborador_id', ids).gte('data_hora', de2 + 'T05:00:00Z').lt('data_hora', addDias(ate2, 1) + 'T05:00:00Z').order('data_hora'),
+      db.from('rh_ajustes').select('*').in('colaborador_id', ids).gte('data', addDias(de2, -31)).lte('data', ate2),
+      diasSemExpediente(e.id, de2, ate2),
+    ]) : [{ data: [] }, { data: [] }, []];
+    return { col: col || [], esc: esc || [], marc: marc || [], aj: aj || [], diasEsp };
+  }
+  function apurarTodos(e: any, d: any, de: string, ate: string, cfg: CfgHoras, h = hoje()) {
+    return d.col.filter((c: any) => c.ativo || (c.demissao && c.demissao >= de)).map((c: any) => {
+      const r = apurarColaborador({ colab: c, empresa: e, escala: d.esc.find((x: any) => x.id === c.escala_id), de, ate,
+        marc: d.marc.filter((m: any) => m.colaborador_id === c.id), ajustes: d.aj.filter((a: any) => a.colaborador_id === c.id), diasEsp: d.diasEsp, hoje: h, cfg });
+      return { c, ...r };
+    });
+  }
+  const fimDoMes = (m: string) => addDias(addDias(m + '-01', 32).slice(0, 7) + '-01', -1);
+  const nomeC = (c: any) => [c.nome, c.sobrenome].filter(Boolean).join(' ');
+  // saldo do banco de horas já fechado (lançamentos gravados) por colaborador
+  async function saldosBanco(ids: number[], ateMes?: string) {
+    if (!ids.length) return new Map<number, number>();
+    let q = db.from('rh_banco_horas').select('colaborador_id, minutos, competencia').in('colaborador_id', ids);
+    if (ateMes) q = q.lte('competencia', ateMes);
+    const { data } = await q;
+    const m = new Map<number, number>();
+    for (const l of data || []) m.set(l.colaborador_id, (m.get(l.colaborador_id) || 0) + l.minutos);
+    return m;
+  }
+  // monta o fechamento de um mês (prévia ou para gravar)
+  async function montarFechamento(e: any, mes: string) {
+    const cfg = cfgDe(e), de = mes + '-01', ate = fimDoMes(mes), h = hoje();
+    const d = await carregarApuracao(e, de, ate);
+    const lista = apurarTodos(e, d, de, ate, cfg, h);
+    const per = periodoBanco(cfg, mes);
+    const saldoAnt = await saldosBanco(lista.map((x: any) => x.c.id), mesAnterior(mes));
+    // ajustes de meses já fechados que foram aceitos depois do fechamento (vão como retroativos)
+    const { data: fAnt } = await db.from('rh_fechamentos').select('mes, fechado_em').eq('empresa_id', e.id).eq('status', 'fechado').lt('mes', mes).order('mes', { ascending: false }).limit(3);
+    const retro: any[] = [];
+    for (const f of fAnt || []) {
+      const { data: aj } = await db.from('rh_ajustes').select('*').eq('empresa_id', e.id).eq('status', 'aprovado').gte('data', f.mes + '-01').lte('data', fimDoMes(f.mes)).gt('decidido_em', f.fechado_em);
+      for (const a of aj || []) { const c = d.col.find((x: any) => x.id === a.colaborador_id); retro.push({ colaborador: c ? nomeC(c) : '?', protocolo: a.protocolo, tipo: a.tipo, data: a.data, data_fim: a.data_fim, hora: a.hora, mesFechado: f.mes }); }
+    }
+    const colaboradores = lista.map((x: any) => {
+      const t = x.tot, demitido = x.c.demissao && x.c.demissao <= ate;
+      let banco: any = null;
+      if (x.regime === 'banco_horas') {
+        const anterior = saldoAnt.get(x.c.id) || 0, liquidacao: any[] = [];
+        let final = anterior + t.bancoCredito - t.bancoDebito;
+        const lim = cfg.banco.limite_credito_h * 60;
+        if (lim && final > lim) { liquidacao.push({ tipo: 'excedente', min: final - lim }); final = lim; }
+        if ((per?.ultimoMes || demitido) && final !== 0) {
+          if (final > 0) liquidacao.push({ tipo: 'pagamento', min: final });
+          else liquidacao.push({ tipo: cfg.banco.saldo_negativo === 'perdoar' ? 'perdao' : 'desconto', min: -final });
+          final = 0;
+        }
+        banco = { anterior, credito: t.bancoCredito, debito: t.bancoDebito, liquidacao, final, periodo: per, semPeriodo: !per };
+      }
+      return {
+        id: x.c.id, nome: nomeC(x.c), cpf: x.c.cpf, cargo: x.c.cargo, cbo: x.c.cbo, regime: x.regime, admissao: x.c.admissao, demissao: x.c.demissao,
+        totais: { previsto: t.previsto, trabalhado: t.trabalhado, he50: t.he50, he100: t.he100, desconto: t.desconto, faltas: t.faltas, atestados: t.atestados, justificadas: t.justificadas, suprimido: t.suprimido, diasTrabalhados: t.diasTrabalhados },
+        pendencias: t.pendentes.map((p: any) => ({ ...p, tratamento: p.status === 'ausente' || (p.status === 'aguardando' && /Não bateu/.test(p.msg)) ? 'Entra como falta' : 'Conta só as horas com par de batidas' })),
+        alertas: t.alertas, banco, lancamentos: lancamentos(t, x.regime, cfg, banco || undefined),
+      };
+    });
+    return { mes, de, ate, hoje: h, terminou: ate < h, empresa: { id: e.id, razao: e.razao || e.cliente, cliente: e.cliente, cnpj: e.cnpj, contabilidade: e.contabilidade }, cfg, regra: regraJornada(ate),
+      colaboradores, retroativos: retro, pendencias: colaboradores.reduce((s: number, c: any) => s + c.pendencias.length, 0) };
+  }
+  async function portalRhFechamento(token: unknown, empresaId: unknown, mes: unknown) {
+    await cpusis(token);
+    const e = await empresa(empresaId);
+    const m = /^\d{4}-\d{2}$/.test(String(mes)) ? String(mes) : mesAnterior(hoje().slice(0, 7));
+    const { data: f } = await db.from('rh_fechamentos').select('*').eq('empresa_id', e.id).eq('mes', m).maybeSingle();
+    const { data: hist } = await db.from('rh_fechamentos').select('mes, status, fechado_em, fechado_por, pendencias').eq('empresa_id', e.id).order('mes', { ascending: false }).limit(12);
+    if (f && f.status === 'fechado') return { fechado: true, fechamento: f.dados, fechado_por: f.fechado_por, fechado_em: f.fechado_em, hash: f.hash, historico: f.historico || [], meses: hist || [] };
+    return { fechado: false, previa: await montarFechamento(e, m), historico: f?.historico || [], meses: hist || [] };
+  }
+  async function portalRhFecharMes(token: unknown, empresaId: unknown, mes: unknown, comPendencias: unknown) {
+    const s = await cpusis(token);
+    const e = await empresa(empresaId);
+    const m = String(mes || '');
+    if (!/^\d{4}-\d{2}$/.test(m)) throw new Error('Mês inválido.');
+    const { data: f } = await db.from('rh_fechamentos').select('*').eq('empresa_id', e.id).eq('mes', m).maybeSingle();
+    if (f?.status === 'fechado') throw new Error('Este mês já está fechado.');
+    const { data: aberto } = await db.from('rh_fechamentos').select('mes').eq('empresa_id', e.id).eq('status', 'reaberto').lt('mes', m).limit(1);
+    if ((aberto || []).length) throw new Error('O mês ' + aberto![0].mes.split('-').reverse().join('/') + ' foi reaberto e precisa ser fechado antes.');
+    const dados = await montarFechamento(e, m);
+    if (!dados.terminou) throw new Error('O mês ainda não terminou: só dá para fechar a partir de ' + addDias(dados.ate, 1).split('-').reverse().join('/') + '.');
+    if (dados.pendencias && comPendencias !== true) throw new Error('PENDENCIAS');
+    const agora = new Date().toISOString();
+    const snap = { ...dados, fechado_por: s.login, fechado_em: agora };
+    const hash = await sha256Hex(JSON.stringify(snap));
+    const historico = [...(f?.historico || []), { evento: 'fechado', por: s.login, em: agora, pendencias: dados.pendencias }];
+    erroDb((await db.from('rh_fechamentos').upsert({ empresa_id: e.id, mes: m, status: 'fechado', dados: snap, fechado_por: s.login, fechado_em: agora, pendencias: dados.pendencias, hash, historico, atualizado_em: agora })).error);
+    // banco de horas: grava o movimento do mês e a liquidação
+    const linhas: any[] = [];
+    for (const c of dados.colaboradores) {
+      if (!c.banco) continue;
+      const b = c.banco, base = { empresa_id: e.id, colaborador_id: c.id, competencia: m, criado_por: s.login };
+      if (b.credito) linhas.push({ ...base, tipo: 'credito', minutos: b.credito, descricao: 'Horas a mais no mês' });
+      if (b.debito) linhas.push({ ...base, tipo: 'debito', minutos: -b.debito, descricao: 'Horas a menos no mês (atrasos, saídas, folgas compensadas)' });
+      for (const l of b.liquidacao) linhas.push({ ...base, tipo: l.tipo === 'excedente' ? 'pagamento' : l.tipo, minutos: l.tipo === 'excedente' || l.tipo === 'pagamento' ? -l.min : l.min,
+        descricao: l.tipo === 'excedente' ? 'Acima do limite do banco: pago como hora extra' : l.tipo === 'pagamento' ? 'Saldo positivo pago como hora extra' : l.tipo === 'desconto' ? 'Saldo negativo descontado na folha' : 'Saldo negativo perdoado' });
+    }
+    if (linhas.length) erroDb((await db.from('rh_banco_horas').insert(linhas)).error);
+    await logAcesso(s.login, 'rh-fechamento', e.cliente + ' ' + m + (dados.pendencias ? ' com ' + dados.pendencias + ' pendência(s)' : ''));
+    return { hash, pendencias: dados.pendencias };
+  }
+  async function portalRhReabrirMes(token: unknown, empresaId: unknown, mes: unknown, motivo: unknown) {
+    const s = await cpusis(token);
+    if (perfilDe(s) !== 'admin') throw new Error('Só o administrador pode reabrir um mês fechado.');
+    const e = await empresa(empresaId);
+    const m = String(mes || ''), mot = txt(motivo, 300);
+    if (mot.length < 5) throw new Error('Escreva o motivo da reabertura (fica no histórico).');
+    const { data: f } = await db.from('rh_fechamentos').select('*').eq('empresa_id', e.id).eq('mes', m).maybeSingle();
+    if (!f || f.status !== 'fechado') throw new Error('Este mês não está fechado.');
+    const { data: depois } = await db.from('rh_fechamentos').select('mes').eq('empresa_id', e.id).eq('status', 'fechado').gt('mes', m).limit(1);
+    if ((depois || []).length) throw new Error('Reabra antes o mês mais recente (' + depois![0].mes.split('-').reverse().join('/') + ').');
+    // estorna o banco de horas daquele fechamento (os lançamentos nunca são apagados)
+    const { data: lb } = await db.from('rh_banco_horas').select('colaborador_id, minutos').eq('empresa_id', e.id).eq('competencia', m);
+    const soma = new Map<number, number>(); for (const l of lb || []) soma.set(l.colaborador_id, (soma.get(l.colaborador_id) || 0) + l.minutos);
+    const est = [...soma].filter(([, v]) => v).map(([cid, v]) => ({ empresa_id: e.id, colaborador_id: cid, competencia: m, tipo: 'estorno', minutos: -v, descricao: 'Estorno: mês reaberto (' + mot + ')', criado_por: s.login }));
+    if (est.length) erroDb((await db.from('rh_banco_horas').insert(est)).error);
+    const agora = new Date().toISOString();
+    erroDb((await db.from('rh_fechamentos').update({ status: 'reaberto', historico: [...(f.historico || []), { evento: 'reaberto', por: s.login, em: agora, motivo: mot, hashAnterior: f.hash }], atualizado_em: agora }).eq('empresa_id', e.id).eq('mes', m)).error);
+    await logAcesso(s.login, 'rh-reabertura', e.cliente + ' ' + m + ' · ' + mot);
+    return true;
+  }
+  // banco de horas: saldo de cada colaborador (fechado + prévia dos meses ainda abertos do período)
+  async function portalRhBanco(token: unknown, empresaId: unknown) {
+    await cpusis(token);
+    const e = await empresa(empresaId);
+    const cfg = cfgDe(e), h = hoje(), mesAtual = h.slice(0, 7);
+    const { data: col } = await db.from('rh_colaboradores').select('id, nome, sobrenome, cargo, regime_horas, ativo, demissao').eq('empresa_id', e.id).order('nome');
+    const doBanco = (col || []).filter((c: any) => c.ativo && (c.regime_horas || cfg.regime) === 'banco_horas');
+    const saldos = await saldosBanco(doBanco.map((c: any) => c.id));
+    const { data: ult } = await db.from('rh_fechamentos').select('mes').eq('empresa_id', e.id).eq('status', 'fechado').order('mes', { ascending: false }).limit(1).maybeSingle();
+    const per = periodoBanco(cfg, mesAtual);
+    // prévia: meses depois do último fechado (dentro do período atual) até hoje
+    let desde = ult ? addDias(fimDoMes(ult.mes), 1) : (per ? per.inicio + '-01' : mesAtual + '-01');
+    if (per && desde < per.inicio + '-01') desde = per.inicio + '-01';
+    const previa = new Map<number, { credito: number; debito: number }>();
+    if (doBanco.length && desde <= h) {
+      const d = await carregarApuracao(e, desde, h, doBanco.map((c: any) => c.id));
+      for (const x of apurarTodos(e, d, desde, h, cfg, h)) previa.set(x.c.id, { credito: x.tot.bancoCredito, debito: x.tot.bancoDebito });
+    }
+    return {
+      cfg, periodo: per, hoje: h, ultimoFechado: ult?.mes || null, previaDesde: desde,
+      colaboradores: doBanco.map((c: any) => { const fe = saldos.get(c.id) || 0, p = previa.get(c.id) || { credito: 0, debito: 0 };
+        return { id: c.id, nome: nomeC(c), cargo: c.cargo, fechado: fe, credito: p.credito, debito: p.debito, projetado: fe + p.credito - p.debito, proprio: !!c.regime_horas }; }),
+      foraDoBanco: (col || []).filter((c: any) => c.ativo && (c.regime_horas || cfg.regime) !== 'banco_horas').map((c: any) => nomeC(c)),
+    };
+  }
+  async function portalRhBancoExtrato(token: unknown, colabId: unknown) {
+    await cpusis(token);
+    const { data: c } = await db.from('rh_colaboradores').select('id, nome, sobrenome, empresa_id').eq('id', Number(colabId)).maybeSingle();
+    if (!c) throw new Error('Colaborador não encontrado.');
+    const { data } = await db.from('rh_banco_horas').select('competencia, tipo, minutos, descricao, criado_por, criado_em').eq('colaborador_id', c.id).order('criado_em');
+    return { nome: nomeC(c), lancamentos: data || [] };
+  }
+  async function portalRhBancoAjuste(token: unknown, colabId: unknown, minutos: unknown, motivo: unknown) {
+    const s = await cpusis(token);
+    const { data: c } = await db.from('rh_colaboradores').select('id, nome, empresa_id').eq('id', Number(colabId)).maybeSingle();
+    if (!c) throw new Error('Colaborador não encontrado.');
+    const mnt = Math.round(Number(minutos)), mot = txt(motivo, 300);
+    if (!isFinite(mnt) || !mnt || Math.abs(mnt) > 500 * 60) throw new Error('Informe as horas do ajuste (positivo para crédito, negativo para débito).');
+    if (mot.length < 5) throw new Error('Explique o motivo (ex.: saldo trazido do sistema anterior).');
+    erroDb((await db.from('rh_banco_horas').insert({ empresa_id: c.empresa_id, colaborador_id: c.id, competencia: hoje().slice(0, 7), tipo: 'ajuste', minutos: mnt, descricao: mot, criado_por: s.login })).error);
+    await logAcesso(s.login, 'rh-banco-ajuste', c.nome + ' ' + fmtH(mnt, true) + ' · ' + mot);
+    return true;
+  }
+
   async function portalRhSalvarEscala(token: unknown, empresaId: unknown, x: any) {
     const s = await cpusis(token);
     const e = await empresa(empresaId);
@@ -665,7 +842,7 @@ export function criarRh(ctx: Ctx) {
     if (escala_id) { const { data: es } = await db.from('rh_escalas').select('empresa_id').eq('id', escala_id).maybeSingle(); if (!es || es.empresa_id !== e.id) throw new Error('Escala inválida.'); }
     const ap = (Array.isArray(x?.aparelhos) ? x.aparelhos : []).filter((a: string) => ['celular', 'tablet', 'pc'].includes(a));
     const linha: any = {
-      empresa_id: e.id, nome, sobrenome, cpf, pis, cbo, cargo: txt(x?.cargo, 80), admissao: x?.admissao || null, inicio_ponto: x?.inicio_ponto || null, acesso_ponto: acesso, celular: soDig(x?.celular).slice(0, 13), email: txt(x?.email, 120).toLowerCase(),
+      empresa_id: e.id, nome, sobrenome, cpf, pis, cbo, cargo: txt(x?.cargo, 80), admissao: x?.admissao || null, inicio_ponto: x?.inicio_ponto || null, acesso_ponto: acesso, regime_horas: ['hora_extra', 'banco_horas'].includes(x?.regime_horas) ? x.regime_horas : null, celular: soDig(x?.celular).slice(0, 13), email: txt(x?.email, 120).toLowerCase(),
       escala_id, aparelhos: ap.length ? ap : ['celular'], so_no_local: x?.so_no_local !== false, externo: !!x?.externo, atualizado_em: new Date().toISOString(),
     };
     if (x?.biometria === 'recusou') linha.biometria = 'recusou';
@@ -732,5 +909,5 @@ export function criarRh(ctx: Ctx) {
     return true;
   }
 
-  return { portalRhEmpresas, portalRhAtivarEmpresa, portalRhEmpresa, portalRhConsultarCnpj, portalRhCbo, portalRhPontoMes, portalRhSolicitacoes, portalRhDecidir, portalRhLancarAjuste, portalRhAnexo, portalRhHistorico, portalRhFeriados, portalRhSalvarFeriado, portalRhExcluirFeriado, portalRhFolgasSemana, portalRhMes, portalRhSalvarEmpresa, portalRhSalvarEscala, portalRhSalvarColaborador, portalRhNovaSenha, portalRhDesligar, portalRhReativar };
+  return { portalRhEmpresas, portalRhAtivarEmpresa, portalRhEmpresa, portalRhConsultarCnpj, portalRhCbo, portalRhPontoMes, portalRhSolicitacoes, portalRhSalvarHoras, portalRhFechamento, portalRhFecharMes, portalRhReabrirMes, portalRhBanco, portalRhBancoExtrato, portalRhBancoAjuste, portalRhDecidir, portalRhLancarAjuste, portalRhAnexo, portalRhHistorico, portalRhFeriados, portalRhSalvarFeriado, portalRhExcluirFeriado, portalRhFolgasSemana, portalRhMes, portalRhSalvarEmpresa, portalRhSalvarEscala, portalRhSalvarColaborador, portalRhNovaSenha, portalRhDesligar, portalRhReativar };
 }

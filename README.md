@@ -106,7 +106,22 @@ Liberado **só para a equipe CPUSIS** (perfis admin e cpusis); os demais veem a 
   (pendente → aceita, recusada ou cancelada, só os campos da decisão); `rh_ajustes_log` é só de inclusão (pedido com tipo, datas, motivo, nome e SHA-256 do anexo, IP; decisão com quem, quando e observação);
   anexos no armazenamento privado `rh-anexos` (abertos pelo RH por link temporário de 5 minutos); batidas originais nunca mudam (correção = ajuste aceito).
   Marcações por `rh_registrar_marcacao`: NSR sequencial por empresa e hash encadeado `sha256(anterior|nsr|empresa|colaborador|hora UTC)`.
-- **Próximas etapas:** assinatura PAdES do comprovante, painel do dia, banco de horas, fechamento do mês com AFD e AEJ (CAdES), modo quiosque (um tablet para todos).
+- **Jornada flexível, hora extra e banco de horas (portal 1.55, app 1.1, `horas.ts`, `20261203_0019_rh_horas_fechamento.sql`):** o dia é apurado pelas horas
+  cumpridas (soma dos pares de batidas) contra as horas previstas na escala, sem olhar o horário exato de entrada e saída; tolerância de até 10 minutos no dia (CLT, art. 58, § 1º).
+  Alertas: intervalo menor que o da escala (ou só o mínimo legal, conforme a configuração), intervalo menor que 1 hora (gera "intervalo suprimido", art. 71, § 4º), intervalo acima de 2 horas,
+  jornada acima de 10 horas, extra acima do limite do dia (art. 59) e descanso entre jornadas menor que 11 horas (art. 66). Trabalho em folga: troca de folga se a semana teve as folgas devidas
+  (inclusive "troca de folga / folga compensatória" pedida pelo colaborador e aceita); senão, folga não concedida = 100%. Feriado trabalhado = 100%.
+  Aba **Horas extras e banco** (`rh_empresas.config.horas`): regime da empresa (hora extra ou banco de horas), tolerância, intervalo exigido, percentuais (mínimo 50% e 100%),
+  banco com acordo individual (até 6 meses), coletivo (até 12) ou mensal, primeiro mês, duração, limite de saldo, saldo negativo no fim (descontar ou perdoar) e trabalho em descanso (pagar ou ir para o banco).
+  Cada colaborador pode ter regime próprio (`rh_colaboradores.regime_horas`).
+- **Fechamento do mês (aba Fechamento do mês):** prévia com pendências (e como cada uma entra: dia sem batida = falta; batida faltando = só as horas com par), alertas, resumo por colaborador
+  e lançamentos para a folha. Com pendências, o sistema pergunta e só fecha com a confirmação. Fechado, o mês fica travado (`rh_fechamentos.dados` + SHA-256) e o PDF de **lançamentos** sai na hora
+  (jsPDF 2.5.2 + autotable 3.8.4 do jsDelivr, com SRI). Ajuste aceito depois do fechamento aparece como **retroativo** no mês seguinte. Reabrir: só administrador, com motivo, no histórico.
+  A integração com o sistema de folha de cada contabilidade (arquivo de importação) fica para depois.
+- **Banco de horas (aba Banco de horas e no app):** extrato imutável `rh_banco_horas` (crédito, débito, pagamento, desconto, perdão, ajuste manual, estorno). O fechamento grava o movimento do mês;
+  no último mês do período (ou na rescisão) o saldo positivo é pago como hora extra e o negativo descontado ou perdoado; acima do limite, paga no próprio mês. O colaborador vê no app o saldo,
+  as horas a mais e a menos do mês e as horas de cada dia em **Meu mês**.
+- **Próximas etapas:** assinatura PAdES do comprovante, painel do dia, AFD e AEJ (CAdES), arquivo de importação para o sistema de folha de cada contabilidade, modo quiosque (um tablet para todos).
   O ponto só vale como oficial depois do registro do programa no INPI (o comprovante mostra "INPI: em registro").
 
 ## Pendências concluídas à mão e clientes sem informação do mês (26/11/2026)
