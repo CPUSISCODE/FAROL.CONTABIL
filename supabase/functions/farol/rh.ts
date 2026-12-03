@@ -65,37 +65,62 @@ export function validarEscala(e: any, dataRef = refEscalas()) {
     if (semanal > f.limiteSemMin) avisos.push('Média semanal de ' + fmt(semanal) + ' acima de ' + fmt(f.limiteSemMin) + ': a compensação precisa estar no acordo coletivo.');
     return { erros, avisos, semanalMin: Math.round(semanal), diasTrab: 0, fase: f.nome };
   }
-  const dias: Dia[] = Array.isArray(e.dias) && e.dias.length === 7 ? e.dias : [];
-  if (!dias.length) { erros.push('A escala precisa dos 7 dias da semana.'); return { erros, avisos, semanalMin: 0, diasTrab: 0, fase: f.nome }; }
+  // semanas da escala: 1 (fixa) ou várias em rodízio (ciclo.semanas, semana A começa na segunda-feira ciclo.data_base)
+  const rod = Array.isArray(e.ciclo?.semanas) && e.ciclo.semanas.length > 1;
+  const semanas: Dia[][] = rod ? e.ciclo.semanas : [e.dias];
+  if (semanas.some((s) => !Array.isArray(s) || s.length !== 7)) { erros.push('A escala precisa dos 7 dias de cada semana.'); return { erros, avisos, semanalMin: 0, diasTrab: 0, fase: f.nome }; }
+  if (semanas.length > 8) erros.push('O rodízio pode ter no máximo 8 semanas.');
+  if (rod) {
+    const b = String(e.ciclo.data_base || '');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(b)) erros.push('Informe a segunda-feira em que começa a semana A do rodízio.');
+    else if (new Date(b + 'T12:00:00Z').getUTCDay() !== 1) erros.push('A semana A do rodízio precisa começar numa segunda-feira.');
+  }
+  const SEM = (k: number) => (rod ? ' (semana ' + String.fromCharCode(65 + k) + ')' : '');
   const acima8: string[] = [];
-  const contas = dias.map((d, i) => { try { return contaDia(d); } catch (x) { erros.push(DIAS[i] + ': ' + (x as Error).message); return { trab: 0, intervalo: 0, inicio: NaN, fim: NaN }; } });
-  contas.forEach((c, i) => {
-    if (!dias[i].trabalha) return;
-    diasTrab++; semanal += c.trab;
-    if (c.trab > 6 * 60 && c.intervalo < 60) erros.push(DIAS[i] + ': jornada acima de 6 horas precisa de intervalo de pelo menos 1 hora (art. 71 da CLT).');
-    else if (c.trab > 4 * 60 && c.trab <= 6 * 60 && c.intervalo < 15) erros.push(DIAS[i] + ': jornada de 4 a 6 horas precisa de intervalo de 15 minutos (art. 71, § 1º, da CLT).');
-    if (c.intervalo > 120) avisos.push(DIAS[i] + ': intervalo acima de 2 horas só vale com acordo escrito ou convenção coletiva (art. 71 da CLT).');
-    if (c.trab > 10 * 60) erros.push(DIAS[i] + ': mais de 10 horas no dia não é permitido nem com compensação (art. 59 da CLT).');
-    else if (c.trab > 8 * 60) acima8.push(DIAS[i] + ' (' + fmt(c.trab) + ')');
+  let maxSem = 0, maxDias = 0, domingosTrab = 0;
+  const seq: { d: Dia; c: ReturnType<typeof contaDia>; nome: string }[] = [];   // segunda → domingo, semana após semana
+  semanas.forEach((dias, k) => {
+    let semanal = 0, diasTrab = 0;
+    const contas = dias.map((d, i) => { try { return contaDia(d); } catch (x) { erros.push(DIAS[i] + SEM(k) + ': ' + (x as Error).message); return { trab: 0, intervalo: 0, inicio: NaN, fim: NaN }; } });
+    contas.forEach((c, i) => {
+      if (!dias[i].trabalha) return;
+      diasTrab++; semanal += c.trab;
+      const n = DIAS[i] + SEM(k);
+      if (c.trab > 6 * 60 && c.intervalo < 60) erros.push(n + ': jornada acima de 6 horas precisa de intervalo de pelo menos 1 hora (art. 71 da CLT).');
+      else if (c.trab > 4 * 60 && c.trab <= 6 * 60 && c.intervalo < 15) erros.push(n + ': jornada de 4 a 6 horas precisa de intervalo de 15 minutos (art. 71, § 1º, da CLT).');
+      if (c.intervalo > 120) avisos.push(n + ': intervalo acima de 2 horas só vale com acordo escrito ou convenção coletiva (art. 71 da CLT).');
+      if (c.trab > 10 * 60) erros.push(n + ': mais de 10 horas no dia não é permitido nem com compensação (art. 59 da CLT).');
+      else if (c.trab > 8 * 60 && !acima8.includes(DIAS[i] + ' (' + fmt(c.trab) + ')')) acima8.push(DIAS[i] + ' (' + fmt(c.trab) + ')');
+    });
+    [1, 2, 3, 4, 5, 6, 0].forEach((i) => seq.push({ d: dias[i], c: contas[i], nome: DIAS[i] + SEM(k) }));
+    if (dias[0].trabalha) domingosTrab++;
+    if (!e.regime_especial) {
+      if (f.folgasSem >= 2 && diasTrab > 5) erros.push('Desde 16/12/2026 a escala precisa ter 2 folgas por semana (EC 141/2026).' + (rod ? ' A semana ' + String.fromCharCode(65 + k) : ' Esta') + ' tem ' + diasTrab + ' dias de trabalho. Só um regime especial em acordo ou convenção coletiva permite outra distribuição.');
+      if (semanal > f.limiteSemMin) erros.push((rod ? 'A semana ' + String.fromCharCode(65 + k) : 'A escala') + ' soma ' + fmt(semanal) + ' por semana; o limite é ' + fmt(f.limiteSemMin) + ' (' + f.nome + ').');
+    }
+    maxSem = Math.max(maxSem, semanal); maxDias = Math.max(maxDias, diasTrab);
   });
   if (acima8.length) avisos.push('Passa de 8 horas no dia em ' + acima8.join(', ') + ': só vale com acordo de compensação de jornada (art. 7º, XIII, da Constituição e art. 59 da CLT).');
-  // descanso entre um dia e o próximo (11 h, art. 66 da CLT)
-  for (let i = 0; i < 7; i++) {
-    const a = contas[i], j = (i + 1) % 7, b = contas[j];
-    if (!dias[i].trabalha || !dias[j].trabalha) continue;
-    const desc = b.inicio + 1440 - a.fim;
-    if (desc < 11 * 60) erros.push('Entre ' + DIAS[i] + ' e ' + DIAS[j] + ' o descanso é de ' + fmt(desc) + '; o mínimo é 11 horas (art. 66 da CLT).');
+  // descanso entre um dia e o próximo (11 h, art. 66 da CLT), inclusive da última semana do rodízio para a primeira
+  for (let i = 0; i < seq.length; i++) {
+    const a = seq[i], b = seq[(i + 1) % seq.length];
+    if (!a.d.trabalha || !b.d.trabalha) continue;
+    const desc = b.c.inicio + 1440 - a.c.fim;
+    if (desc < 11 * 60) erros.push('Entre ' + a.nome + ' e ' + b.nome + ' o descanso é de ' + fmt(desc) + '; o mínimo é 11 horas (art. 66 da CLT).');
   }
-  if (!e.regime_especial) {
-    if (f.folgasSem >= 2 && diasTrab > 5) erros.push('Desde 16/12/2026 a escala precisa ter 2 folgas por semana (EC 141/2026). Esta tem ' + diasTrab + ' dias de trabalho. Só um regime especial em acordo ou convenção coletiva permite outra distribuição.');
-    if (semanal > f.limiteSemMin) erros.push('A escala soma ' + fmt(semanal) + ' por semana; o limite hoje é ' + fmt(f.limiteSemMin) + ' (' + f.nome + ').');
-  } else {
+  if (e.regime_especial) {
     if (!String(e.base_legal || '').trim()) erros.push('Informe a base legal do regime especial (número do acordo ou convenção coletiva).');
-    if (diasTrab > 5) avisos.push('Regime especial com ' + diasTrab + ' dias de trabalho: a média de 2 folgas por semana precisa fechar dentro do mês (EC 141/2026).');
+    if (maxDias > 5) avisos.push('Regime especial com até ' + maxDias + ' dias de trabalho na semana: a média de 2 folgas por semana precisa fechar dentro do mês (EC 141/2026).');
   }
-  if (prox && semanal > prox.limiteSemMin && !e.regime_especial) avisos.push('Em 16/12/2027 o limite cai para ' + fmt(prox.limiteSemMin) + ' por semana: esta escala vai precisar de ajuste.');
-  if (diasTrab && dias[0].trabalha) avisos.push('A escala inclui domingo: o comércio precisa de folga em pelo menos um domingo a cada 3 semanas (Lei 10.101/2000, art. 6º) e de convenção coletiva para abrir.');
-  return { erros, avisos, semanalMin: semanal, diasTrab, fase: f.nome };
+  if (prox && maxSem > prox.limiteSemMin && !e.regime_especial) avisos.push('Em 16/12/2027 o limite cai para ' + fmt(prox.limiteSemMin) + ' por semana: esta escala vai precisar de ajuste.');
+  // comércio: folga em pelo menos 1 domingo a cada 3 semanas (Lei 10.101/2000, art. 6º, parágrafo único)
+  const n = semanas.length;
+  const semFolgaDom = semanas.map((s) => s[0].trabalha);
+  let violaDom = false;
+  for (let k = 0; k < Math.max(n, 3); k++) if (semFolgaDom[k % n] && semFolgaDom[(k + 1) % n] && semFolgaDom[(k + 2) % n]) violaDom = true;
+  if (violaDom) avisos.push(domingosTrab === n ? 'Trabalha todos os domingos: no comércio a folga precisa cair num domingo pelo menos uma vez a cada 3 semanas (Lei 10.101/2000, art. 6º). Faça o rodízio dos domingos ou monte a escala em semanas A/B/C.' : 'Há 3 semanas seguidas sem folga no domingo: no comércio a folga precisa cair num domingo pelo menos uma vez a cada 3 semanas (Lei 10.101/2000, art. 6º).');
+  else if (domingosTrab) avisos.push('Inclui domingos de trabalho: abrir no domingo depende da convenção coletiva do comércio e da lei municipal.');
+  return { erros, avisos, semanalMin: maxSem, diasTrab: maxDias, semanas: n, fase: f.nome };
 }
 
 const d5 = (e1: string, s1: string, e2: string, s2: string, quais: number[]): Dia[] =>
@@ -277,8 +302,10 @@ export function criarRh(ctx: Ctx) {
     const linha: any = {
       empresa_id: e.id, nome, tipo, regime_especial: !!x?.regime_especial, base_legal: txt(x?.base_legal, 300),
       tolerancia_min: Math.max(0, Math.min(10, Number(x?.tolerancia_min ?? 5))), ativo: x?.ativo !== false, atualizado_em: new Date().toISOString(),
-      dias: tipo === 'semanal' ? (x?.dias || []).slice(0, 7).map((d: any) => (d?.trabalha ? { trabalha: true, e1: txt(d.e1, 5), s1: txt(d.s1, 5), e2: txt(d.e2, 5), s2: txt(d.s2, 5) } : { trabalha: false })) : [],
-      ciclo: tipo === 'ciclo' ? { trabalho_h: Number(x?.ciclo?.trabalho_h) || 0, folga_h: Number(x?.ciclo?.folga_h) || 0, data_base: txt(x?.ciclo?.data_base, 10), e1: txt(x?.ciclo?.e1, 5), s1: txt(x?.ciclo?.s1, 5), e2: txt(x?.ciclo?.e2, 5), s2: txt(x?.ciclo?.s2, 5) } : {},
+      dias: tipo === 'semanal' ? ((Array.isArray(x?.ciclo?.semanas) && x.ciclo.semanas.length > 1 ? x.ciclo.semanas[0] : x?.dias) || []).slice(0, 7).map((d: any) => (d?.trabalha ? { trabalha: true, e1: txt(d.e1, 5), s1: txt(d.s1, 5), e2: txt(d.e2, 5), s2: txt(d.s2, 5) } : { trabalha: false })) : [],
+      ciclo: tipo === 'semanal' && Array.isArray(x?.ciclo?.semanas) && x.ciclo.semanas.length > 1
+        ? { semanas: x.ciclo.semanas.slice(0, 8).map((w: any) => (Array.isArray(w) ? w : []).slice(0, 7).map((d: any) => (d?.trabalha ? { trabalha: true, e1: txt(d.e1, 5), s1: txt(d.s1, 5), e2: txt(d.e2, 5), s2: txt(d.s2, 5) } : { trabalha: false }))), data_base: txt(x?.ciclo?.data_base, 10) }
+        : tipo === 'ciclo' ? { trabalho_h: Number(x?.ciclo?.trabalho_h) || 0, folga_h: Number(x?.ciclo?.folga_h) || 0, data_base: txt(x?.ciclo?.data_base, 10), e1: txt(x?.ciclo?.e1, 5), s1: txt(x?.ciclo?.s1, 5), e2: txt(x?.ciclo?.e2, 5), s2: txt(x?.ciclo?.s2, 5) } : {},
     };
     const analise = validarEscala(linha);
     if (analise.erros.length) return { ok: false, analise };
