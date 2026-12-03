@@ -256,6 +256,7 @@ ul.lst{margin:6px 0 10px;padding-left:20px;display:grid;gap:4px}
 .ini-b:hover{transform:translateY(-4px);box-shadow:0 16px 36px rgba(0,0,0,.12)}.ini-b:focus-visible{outline:3px solid var(--brand);outline-offset:4px}
 .ini-ic{width:68px;height:68px;border-radius:50%;display:flex;align-items:center;justify-content:center}
 .ini-t{font-size:24px;font-weight:800;line-height:1.1}.ini-s{font-size:14px;color:var(--muted);line-height:1.4}
+.ini-aviso{position:absolute;top:18px;right:34px;min-width:30px;height:30px;padding:0 8px;border-radius:999px;background:var(--bad);color:#fff;font-weight:800;font-size:15px;display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 4px var(--panel);animation:rhPulsa 1.6s ease-in-out 3}@keyframes rhPulsa{50%{transform:scale(1.15)}}.rh-avisos{max-width:860px;margin:22px auto 0;text-align:left;border-color:var(--warn)}.rh-emp .pill.bad{margin-top:4px}
 .ini-tag{position:absolute;top:22px;font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;padding:4px 10px;border-radius:999px;background:var(--soft);color:var(--muted)}
 .ini-b.fis{border-color:color-mix(in srgb,var(--brand) 35%,var(--line))}.ini-b.fis .ini-ic{background:var(--brand-soft);color:var(--brand)}.ini-b.fis .ini-t{color:var(--brand)}
 .ini-b.rh{border-color:color-mix(in srgb,var(--info) 35%,var(--line))}.ini-b.rh .ini-ic{background:var(--info-soft);color:var(--info)}.ini-b.rh .ini-t{color:var(--info)}
@@ -299,6 +300,7 @@ dialog.rh-dlg{width:min(860px,calc(100vw - 24px))}.rh-dlg h2{margin:0}
 .rh-mg-c{font-variant-numeric:tabular-nums;line-height:1.2;font-weight:600}.rh-mg-c span{font-weight:400;opacity:.8}.rh-mg-grupo td{text-align:left;font-weight:800;color:var(--info);background:var(--soft);padding:6px 8px;font-size:12px;text-transform:uppercase;letter-spacing:.04em}
 .rh-t-manha{background:#e8f1fb;color:#1f4f86}.rh-t-meio{background:#eef3e6;color:#3f5e1c}.rh-t-tarde{background:#f3ecfa;color:#5b2f86}
 .rh-p-al{box-shadow:inset 0 0 0 2px var(--warn)}.rh-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin:10px 0}.rh-cards .card{display:flex;flex-direction:column;gap:2px;margin:0}.rh-cards b{font-size:22px}.rh-op{display:flex;gap:8px;align-items:flex-start;border:1px solid var(--line);border-radius:10px;padding:10px;white-space:normal}.rh-op input[type=radio]{width:auto;min-height:0;padding:0;flex:none;margin-top:3px}.rh-form label>select{display:block;width:100%;margin-top:4px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);min-height:40px;box-sizing:border-box}@media (max-width:700px){.rh-cards{grid-template-columns:1fr 1fr}}
+.rh-lote{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin:8px 0;border-color:var(--brand)}.rh-lote #rhSelN{flex:1}.rhSel,#rhSelTodas{width:18px;height:18px;cursor:pointer;accent-color:var(--brand)}
 .rh-p{cursor:pointer;min-width:30px}.rh-p-ok{color:var(--brand);font-weight:800}.rh-p-inc,.rh-p-aus{background:var(--bad-soft);color:var(--bad);font-weight:800}.rh-p-agu{background:var(--warn-soft);color:var(--warn);font-weight:800}.rh-p-jus{background:var(--info-soft);color:var(--info);font-weight:800}.rh-p-and{outline:2px solid var(--info);outline-offset:-2px}
 .rh-mg-folga{background:var(--brand-soft);color:var(--brand);font-weight:800}.rh-mg-col{background:var(--info-soft);color:var(--info);font-weight:800}.rh-mg-fer{background:var(--warn-soft)}.rh-mg-fora{background:var(--soft)}.rh-mg-tot{font-weight:800}.rh-mg thead th.rh-mg-col{background:var(--info-soft);color:var(--info)}.rh-mg thead th.rh-mg-fer{background:var(--warn-soft);color:var(--warn)}
 @media (prefers-color-scheme:dark){.rh-t-manha{background:#1d2f45;color:#cfe2f7}.rh-t-meio{background:#263420;color:#d6e8c4}.rh-t-tarde{background:#33264a;color:#e3d4f5}}
@@ -551,7 +553,30 @@ function telaInicio() {
     '</div></div>';
   $('iniFiscal').onclick = entrarFiscal;
   $('iniRH').onclick = function () { if (podeRH()) telaRh(); else telaEmBreve('rh'); };
+  if (podeRH()) rhAvisos();
   $('iniBPO').onclick = function () { if (podeBPO()) entrarFinanceiro(); else telaEmBreve('bpo'); };
+}
+// solicitações de ajuste de ponto aguardando decisão: alerta na tela inicial e na lista do RH (atualiza a cada 2 minutos)
+var RH_AVISOS = { t: 0 };
+function rhAvisos() {
+  chamar('portalRhAvisos', TOKEN).then(function (a) {
+    RH_AVISOS.dados = a;
+    var b = $('iniRH');
+    if (b) {
+      var old = b.querySelector('.ini-aviso'); if (old) old.remove();
+      if (a.total) b.insertAdjacentHTML('beforeend', '<span class="ini-aviso" title="Solicitações de ajuste de ponto aguardando decisão">' + (a.minhas || a.total) + '</span>');
+      var box = $('iniAvisos'); if (box) box.remove();
+      if (a.total) {
+        var mostra = a.empresas.filter(function (e) { return e.minha; }); if (!mostra.length) mostra = a.empresas;
+        b.closest('.ini').insertAdjacentHTML('beforeend', '<div class="card rh-avisos" id="iniAvisos"><b>🔔 ' + (a.minhas || a.total) + ' solicitação(ões) de ajuste de ponto aguardando a sua decisão</b>' +
+          (a.minhas < a.total ? '<span class="sub"> · ' + a.total + ' no total</span>' : '') + '<div class="ferr" style="margin-top:8px">' +
+          mostra.slice(0, 8).map(function (e) { return '<button type="button" class="btn sec" data-av="' + e.id + '">' + esc(e.cliente) + ' <span class="pill warn">' + e.n + '</span></button>'; }).join('') + '</div></div>');
+        document.querySelectorAll('[data-av]').forEach(function (x) { x.onclick = function () { RH.mesPonto = null; RH.filtroAj = 'pendente'; telaRhEmpresa(+x.dataset.av, 'ponto'); }; });
+      }
+    }
+  }).catch(function () {});
+  clearTimeout(RH_AVISOS.t);
+  RH_AVISOS.t = setTimeout(function () { if ($('iniRH') || document.querySelector('.rh-emps')) rhAvisos(); }, 120000);
 }
 function entrarFiscal() {
   menuTopo(true);
@@ -624,11 +649,13 @@ function telaRh() {
     if (!r.empresas.length) html += '<div class="card vazio">Nenhuma empresa no RH ainda. Clique em "Ativar RH para um cliente".</div>';
     else html += '<div class="rh-emps">' + r.empresas.map(function (e) {
       return '<button type="button" class="rh-emp" data-id="' + e.id + '"><b>' + esc(e.cliente) + '</b><span class="sub">' + esc(e.contabilidade) + '</span>' +
-        '<span class="pill' + (e.colaboradores ? '' : ' warn') + '">' + e.colaboradores + ' colaborador' + (e.colaboradores === 1 ? '' : 'es') + '</span></button>';
+        '<span class="pill' + (e.colaboradores ? '' : ' warn') + '">' + e.colaboradores + ' colaborador' + (e.colaboradores === 1 ? '' : 'es') + '</span>' +
+        (e.aguardando ? '<span class="pill bad">🔔 ' + e.aguardando + ' solicitação(ões) aguardando</span>' : '') + (e.responsavel ? '<span class="sub">Responsável: ' + esc(e.responsavel) + '</span>' : '') + '</button>';
     }).join('') + '</div>';
     $('tela').innerHTML = html; rhLigarTopo();
     $('rhAtivar').onclick = rhDlgAtivar;
-    document.querySelectorAll('.rh-emp').forEach(function (b) { b.onclick = function () { telaRhEmpresa(+b.dataset.id, 'colab'); }; });
+    document.querySelectorAll('.rh-emp').forEach(function (b) { b.onclick = function () { var e = r.empresas.filter(function (x) { return x.id === +b.dataset.id; })[0]; if (e && e.aguardando) RH.filtroAj = 'pendente'; telaRhEmpresa(+b.dataset.id, e && e.aguardando ? 'ponto' : 'colab'); }; });
+    rhAvisos();
   }).catch(function (e) { $('tela').innerHTML = rhTopo('Empresas no RH') + '<div class="card erro">' + esc(e.message) + '</div>'; rhLigarTopo(); });
 }
 function rhDlgAtivar() {
@@ -682,7 +709,7 @@ function telaRhEmpresa(id, aba) {
 function rhDesenharEmpresa() {
   var r = RH.emp, e = r.empresa, ativos = r.colaboradores.filter(function (c) { return c.ativo; }).length;
   var abas = [['colab', 'Colaboradores (' + ativos + ')'], ['escalas', 'Escalas (' + r.escalas.length + ')'], ['folgas', 'Folgas do mês'], ['feriados', 'Feriados e folgas coletivas'],
-    ['dados', 'Dados da empresa'], ['horas', 'Horas extras e banco'], ['ponto', 'Batidas e ajustes'], ['banco', 'Banco de horas'], ['fecha', 'Fechamento do mês']];
+    ['dados', 'Dados da empresa'], ['horas', 'Horas extras e banco'], ['ponto', 'Batidas e ajustes' + (r.aguardando ? ' 🔔' + r.aguardando : '')], ['banco', 'Banco de horas'], ['fecha', 'Fechamento do mês']];
   $('tela').innerHTML = rhTopo(e.cliente, true) +
     '<p class="sub rh-sub">' + esc(e.contabilidade) + (e.cnpj ? ' · CNPJ ' + esc(e.cnpj) : ' · <b style="color:var(--bad)">sem CNPJ cadastrado</b>') + '</p>' +
     rhRegraHtml(r.regra, r.fases) +
@@ -721,9 +748,11 @@ function rhAbaPonto(m) {
           return '<td class="rh-mg-c rh-p ' + s[0] + (al ? ' rh-p-al' : '') + '" data-c="' + c.id + '" data-d="' + d.data + '" title="' + esc(rhDataBr(d.data) + ' · ' + (s[2] || '') + (d.msg ? ' · ' + d.msg : '') + hrs + (al ? ' · ' + j.alertas.join(' ') : '')) + '">' + esc(txt) + '</td>';
         }).join('') + '<td class="rh-mg-tot" title="trabalhou ' + rhHm(c.tot.trabalhado) + ' de ' + rhHm(c.tot.previsto) + ' previstas" style="color:' + (c.tot.extra - c.tot.debito < 0 ? 'var(--bad)' : 'var(--brand)') + '">' + rhHm(c.tot.extra - c.tot.debito, true) + '</td><td class="rh-mg-tot"' + (c.pendentes ? ' style="color:var(--bad)"' : '') + '>' + c.pendentes + '</td></tr>';
     }).join('');
-    var solHtml = sol.length ? '<div class="tbl"><table><thead><tr><th>Protocolo</th><th>Colaborador</th><th>Pedido</th><th>Dia</th><th>Motivo</th><th>Anexo</th><th>Situação</th><th></th></tr></thead><tbody>' + sol.map(function (a) {
+    var solHtml = sol.length ? (aguard > 1 ? '<div class="card rh-lote" id="rhLote"><label class="chave"><input type="checkbox" id="rhSelTodas"> <b>Selecionar todas as ' + aguard + ' aguardando</b></label>' +
+      '<span class="sub" id="rhSelN">nenhuma selecionada</span><button type="button" class="btn" id="rhLoteOk" disabled>Aceitar selecionadas</button><button type="button" class="btn sec" id="rhLoteNao" disabled>Recusar selecionadas</button></div>' : '') +
+      '<div class="tbl"><table><thead><tr>' + (aguard > 1 ? '<th style="width:28px"></th>' : '') + '<th>Protocolo</th><th>Colaborador</th><th>Pedido</th><th>Dia</th><th>Motivo</th><th>Anexo</th><th>Situação</th><th></th></tr></thead><tbody>' + sol.map(function (a) {
       var st = RH_ST_AJ[a.status] || ['', a.status];
-      return '<tr><td class="m">' + esc(a.protocolo) + '<span class="sub" style="display:block">' + esc(new Date(a.criado_em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })) + (a.origem === 'gestor' ? ' · RH' : '') + '</span></td><td>' + esc(a.colaborador) + '</td><td>' + esc(a.tipoNome) +
+      return '<tr>' + (aguard > 1 ? '<td>' + (a.status === 'pendente' ? '<input type="checkbox" class="rhSel" value="' + a.id + '" aria-label="Selecionar ' + esc(a.protocolo) + '">' : '') + '</td>' : '') + '<td class="m">' + esc(a.protocolo) + '<span class="sub" style="display:block">' + esc(new Date(a.criado_em).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })) + (a.origem === 'gestor' ? ' · RH' : '') + '</span></td><td>' + esc(a.colaborador) + '</td><td>' + esc(a.tipoNome) +
         '</td><td>' + esc(rhDataBr(a.data)) + (a.data_fim && a.data_fim !== a.data ? ' a ' + esc(rhDataBr(a.data_fim)) : '') + (a.hora ? '<b style="display:block">' + esc(a.hora) + '</b>' : '') + '</td><td style="max-width:260px">' + esc(a.motivo) +
         (a.observacao ? '<span class="sub" style="display:block">Gestor: ' + esc(a.observacao) + '</span>' : '') + '</td><td>' + (a.anexo ? '<button type="button" class="lnk" data-anexo="' + a.id + '">📎 ver</button>' : '<span class="sub">—</span>') +
         '</td><td><span class="pill ' + st[0] + '">' + st[1] + '</span>' + (a.decidido_por && a.status !== 'pendente' ? '<span class="sub" style="display:block">' + esc(a.decidido_por) + '</span>' : '') + '</td><td style="white-space:nowrap">' +
@@ -740,6 +769,7 @@ function rhAbaPonto(m) {
       '<div class="rh-leg"><span class="rh-p-ok">✓ completo</span><span class="rh-p-inc">3/4 incompleto</span><span class="rh-p-aus">— sem batidas</span><span class="rh-p-agu">? aguardando gestor</span><span class="rh-p-jus">J justificado</span><span class="rh-mg-folga">F folga</span><span class="rh-p-al" style="background:none">contorno laranja = alerta de jornada</span><span class="sub">Saldo = horas a mais − horas a menos no mês.</span></div>' +
       '<div class="tbl rh-mg-wrap"><table class="rh-mg"><thead>' + cab + '</thead><tbody>' + (linhas || '<tr><td>Nenhum colaborador.</td></tr>') + '</tbody></table></div>';
     $('rhFiltroAj').value = RH.filtroAj || 'pendente';
+    var abaP = document.querySelector('.abas .tab[data-a=ponto]'); if (abaP) { RH.emp.aguardando = aguard; abaP.textContent = 'Batidas e ajustes' + (aguard ? ' 🔔' + aguard : ''); }
     $('rhFiltroAj').onchange = function () { RH.filtroAj = this.value; rhAbaPonto(r.mes); };
     rhLigarNavMes(r, rhAbaPonto);
     $('rhLancar').onclick = function () { rhDlgLancar({}); };
@@ -747,11 +777,43 @@ function rhAbaPonto(m) {
     $('rhCorpo').querySelectorAll('[data-ok]').forEach(function (b) { b.onclick = function () { rhDecidir(sol.filter(function (a) { return a.id === +b.dataset.ok; })[0], true, rec); }; });
     $('rhCorpo').querySelectorAll('[data-nao]').forEach(function (b) { b.onclick = function () { rhDecidir(sol.filter(function (a) { return a.id === +b.dataset.nao; })[0], false, rec); }; });
     $('rhCorpo').querySelectorAll('[data-hist]').forEach(function (b) { b.onclick = function () { rhDlgHistorico(+b.dataset.hist); }; });
+    if ($('rhLote')) {
+      var marcadas = function () { return Array.prototype.slice.call($('rhCorpo').querySelectorAll('.rhSel:checked')).map(function (x) { return +x.value; }); };
+      var conta = function () { var n = marcadas().length, tot = $('rhCorpo').querySelectorAll('.rhSel').length;
+        $('rhSelN').textContent = n ? n + ' selecionada(s)' : 'nenhuma selecionada'; $('rhLoteOk').disabled = $('rhLoteNao').disabled = !n;
+        $('rhLoteOk').textContent = n ? 'Aceitar ' + n + ' selecionada(s)' : 'Aceitar selecionadas'; $('rhSelTodas').checked = n === tot; $('rhSelTodas').indeterminate = n > 0 && n < tot; };
+      $('rhSelTodas').onchange = function () { var v = this.checked; $('rhCorpo').querySelectorAll('.rhSel').forEach(function (x) { x.checked = v; }); conta(); };
+      $('rhCorpo').querySelectorAll('.rhSel').forEach(function (x) { x.onchange = conta; });
+      $('rhLoteOk').onclick = function () { rhDecidirLote(sol.filter(function (a) { return marcadas().indexOf(a.id) >= 0; }), true, rec); };
+      $('rhLoteNao').onclick = function () { rhDecidirLote(sol.filter(function (a) { return marcadas().indexOf(a.id) >= 0; }), false, rec); };
+    }
     $('rhCorpo').querySelectorAll('[data-anexo]').forEach(function (b) { b.onclick = function () { rhAbrirAnexo(+b.dataset.anexo, b); }; });
     $('rhCorpo').querySelectorAll('td.rh-p').forEach(function (td) { td.onclick = function () {
       var c = r.colaboradores.filter(function (x) { return x.id === +td.dataset.c; })[0], d = c && c.dias.filter(function (x) { return x.data === td.dataset.d; })[0];
       if (c && d && d.status !== 'fora' && d.status !== 'futuro') rhDlgDiaPonto(c, d); }; });
   }).catch(function (e) { $('rhCorpo').innerHTML = '<div class="card erro">' + esc(e.message) + '</div>'; });
+}
+function rhDecidirLote(lista, aprovar, depois) {
+  var d = rhDlg(), comAnexo = lista.filter(function (a) { return a.anexo; }).length;
+  d.innerHTML = '<h2>' + (aprovar ? 'Aceitar' : 'Recusar') + ' ' + lista.length + ' solicitação(ões)</h2>' +
+    '<div class="tbl" style="max-height:300px;overflow:auto"><table><thead><tr><th>Protocolo</th><th>Colaborador</th><th>Pedido</th><th>Dia</th><th>Anexo</th></tr></thead><tbody>' + lista.map(function (a) {
+      return '<tr><td class="m">' + esc(a.protocolo) + '</td><td>' + esc(a.colaborador) + '</td><td>' + esc(a.tipoNome) + (a.hora ? ' ' + esc(a.hora) : '') + '</td><td>' + esc(rhDataBr(a.data)) + (a.data_fim && a.data_fim !== a.data ? ' a ' + esc(rhDataBr(a.data_fim)) : '') + '</td><td>' + (a.anexo ? '<button type="button" class="lnk" data-anx="' + a.id + '">📎 ver</button>' : '—') + '</td></tr>'; }).join('') + '</tbody></table></div>' +
+    (aprovar && comAnexo ? '<p class="nota">' + comAnexo + ' delas têm anexo (atestado ou documento). Confira os anexos antes de aceitar.</p>' : '') +
+    '<label class="sub" for="dlObs">' + (aprovar ? 'Observação (opcional, vai para todas)' : 'Motivo da recusa (obrigatório — vai para todas e o colaborador vê)') + '</label><textarea id="dlObs" rows="2" maxlength="500" style="width:100%"></textarea>' +
+    '<p class="sub">Cada solicitação é decidida e registrada no histórico com o seu login, data e hora, como se fosse aceita uma a uma. A decisão é definitiva.</p><p class="erro" id="dlErro"></p>' +
+    '<div class="ferr"><button type="button" class="btn' + (aprovar ? '' : ' perigo') + '" id="dlOk">' + (aprovar ? 'Aceitar todas' : 'Recusar todas') + ' (' + lista.length + ')</button><button type="button" class="btn sec" id="dlX">Voltar</button></div>';
+  d.showModal();
+  d.querySelectorAll('[data-anx]').forEach(function (b) { b.onclick = function () { rhAbrirAnexo(+b.dataset.anx, b); }; });
+  $('dlX').onclick = function () { d.close(); };
+  $('dlOk').onclick = function () {
+    var obs = $('dlObs').value.trim(), bt = this;
+    if (!aprovar && obs.length < 5) { $('dlErro').textContent = 'Escreva o motivo da recusa.'; return; }
+    bt.disabled = true; bt.textContent = 'Registrando…';
+    chamar('portalRhDecidirVarios', TOKEN, lista.map(function (a) { return a.id; }), aprovar, obs).then(function (r) {
+      if (r.erros.length) { bt.textContent = 'Concluído'; $('dlErro').textContent = r.feitas + ' registrada(s). Não deu em ' + r.erros.length + ': ' + r.erros.join(' · '); $('dlX').textContent = 'Fechar'; $('dlX').onclick = function () { d.close(); depois(); }; return; }
+      d.close(); depois();
+    }).catch(function (e) { bt.disabled = false; bt.textContent = 'Tentar de novo'; $('dlErro').textContent = e.message; });
+  };
 }
 function rhAbrirAnexo(id, bt) {
   var w = window.open('', '_blank');
@@ -1476,10 +1538,18 @@ function rhAbaFeriados(ano) {
 // dados da empresa
 function rhAbaDados() {
   var e = RH.emp.empresa, c = e.config || {}, g = c.geocerca || {};
+  setTimeout(function () {
+    chamar('portalRhOperadores', TOKEN).then(function (ops) {
+      var sel = $('dResp'); if (!sel) return;
+      sel.innerHTML += ops.map(function (o) { return '<option value="' + esc(o.login) + '">' + esc(o.nome + ' (' + o.login + ')') + '</option>'; }).join('');
+      sel.value = c.responsavel || '';
+    }).catch(function () {});
+  }, 0);
   $('rhCorpo').innerHTML = '<div class="card rh-form"><div class="rh-g2">' +
     '<label class="rh-l2">Razão social (sai no comprovante de ponto)<input id="dRaz" value="' + esc(e.razao || e.cliente) + '"></label>' +
     '<label>CNPJ (ou CPF do empregador)<span class="rh-cnpj"><input id="dCnpj" inputmode="numeric" value="' + esc(e.cnpj || '') + '"><button type="button" class="btn sec" id="dBusca">Buscar dados</button></span></label>' +
     '<label>CEI / CAEPF / CNO (se houver)<input id="dCei" value="' + esc(e.cei_caepf_cno || '') + '"></label>' +
+    '<label>Operador responsável (recebe o alerta das solicitações)<select id="dResp"><option value="">Todos os operadores da CPUSIS</option></select></label>' +
     '<p class="sub" style="align-self:end">Tolerância, hora extra e banco de horas: aba <b>Horas extras e banco</b>.</p>' +
     '<label class="rh-l2">Endereço<input id="dEnd" value="' + esc(c.endereco || '') + '"></label>' +
     '<label>Início do ponto eletrônico<input id="dIni" type="date" value="' + esc(c.inicio_ponto || '') + '"></label><p class="sub" style="align-self:end">Antes desta data o mês mostra só o que a escala prevê; depois, as batidas de verdade.</p></div>' +
@@ -1507,7 +1577,7 @@ function rhAbaDados() {
   $('dOk').onclick = function () {
     var b = this; b.disabled = true; $('dErr').textContent = ''; $('dOkMsg').textContent = '';
     var lat = $('dLat').value.replace(',', '.'), lng = $('dLng').value.replace(',', '.');
-    chamar('portalRhSalvarEmpresa', TOKEN, e.id, { razao: $('dRaz').value, cnpj: $('dCnpj').value, cei_caepf_cno: $('dCei').value, endereco: $('dEnd').value,
+    chamar('portalRhSalvarEmpresa', TOKEN, e.id, { responsavel: $('dResp').value, razao: $('dRaz').value, cnpj: $('dCnpj').value, cei_caepf_cno: $('dCei').value, endereco: $('dEnd').value,
       config: { inicio_ponto: $('dIni').value, tolerancia_min: c.tolerancia_min != null ? c.tolerancia_min : 5, exige_rosto: $('dRosto').checked, permite_pin: $('dPin').checked, geocerca: lat && lng ? { lat: +lat, lng: +lng, raio_m: +$('dRaio').value } : null } })
       .then(function () { b.disabled = false; telaRhEmpresa(e.id, 'dados'); })
       .catch(function (x) { b.disabled = false; $('dErr').textContent = x.message; });
@@ -4244,7 +4314,7 @@ function guiaAuto() {
   }
 
   /* ---------------- calculadoras (SN e LP) ---------------- */
-  window.VERSAO_PORTAL = '1.58';
+  window.VERSAO_PORTAL = '1.59';
   // as calculadoras vêm do servidor só depois do login (o código não fica publicado em lugar nenhum)
   var CALC_SEL = null, CALC_URL = {};
   window.portalArquivo = function (nome) { return chamar('portalApp', TOKEN, nome).then(function (r) { return r.texto; }); };

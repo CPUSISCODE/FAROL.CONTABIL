@@ -361,7 +361,9 @@ export function criarRh(ctx: Ctx) {
       });
     });
     disponiveis.sort((a, b) => a.cliente.localeCompare(b.cliente, 'pt-BR'));
-    return { empresas: (emps || []).map((e: any) => ({ ...e, colaboradores: nCol[e.id] || 0 })), disponiveis, regra: regraJornada(hoje()), fases: FASES };
+    const { data: pend } = await db.from('rh_ajustes').select('empresa_id').eq('status', 'pendente');
+    const nPend: Record<number, number> = {}; (pend || []).forEach((a: any) => (nPend[a.empresa_id] = (nPend[a.empresa_id] || 0) + 1));
+    return { empresas: (emps || []).map((e: any) => ({ ...e, colaboradores: nCol[e.id] || 0, aguardando: nPend[e.id] || 0, responsavel: e.config?.responsavel || '' })), disponiveis, regra: regraJornada(hoje()), fases: FASES };
   }
 
   async function portalRhAtivarEmpresa(token: unknown, d: any) {
@@ -389,7 +391,8 @@ export function criarRh(ctx: Ctx) {
     erroDb(e1); erroDb(e2);
     const escalas = (esc || []).map((x: any) => ({ ...x, analise: validarEscala(x) }));
     const tit = await titulosCbo((col || []).map((c: any) => c.cbo));
-    return { horas: cfgHoras(e.config?.horas), empresa: e, escalas, colaboradores: (col || []).map((c: any) => ({ ...limpaColab(c), cbo_titulo: tit[c.cbo] || '' })), modelos: MODELOS, regra: regraJornada(hoje()), regraEscalas: regraJornada(refEscalas()), fases: FASES, hoje: hoje() };
+    const { data: pend } = await db.from('rh_ajustes').select('id').eq('empresa_id', e.id).eq('status', 'pendente');
+    return { aguardando: (pend || []).length, horas: cfgHoras(e.config?.horas), empresa: e, escalas, colaboradores: (col || []).map((c: any) => ({ ...limpaColab(c), cbo_titulo: tit[c.cbo] || '' })), modelos: MODELOS, regra: regraJornada(hoje()), regraEscalas: regraJornada(refEscalas()), fases: FASES, hoje: hoje() };
   }
 
   async function portalRhSalvarEmpresa(token: unknown, id: unknown, d: any) {
@@ -398,9 +401,11 @@ export function criarRh(ctx: Ctx) {
     const cnpj = soDig(d?.cnpj);
     if (cnpj && cnpj.length !== 14 && cnpj.length !== 11) throw new Error('CNPJ (ou CPF do empregador) inválido.');
     const c = d?.config || {};
+    if (d?.responsavel && !(await operadores()).some((u: any) => u.login === String(d.responsavel))) throw new Error('Responsável inválido: escolha um operador da CPUSIS.');
     const config = {
       ...(e.config || {}),
       endereco: txt(d?.endereco ?? e.config?.endereco, 300),
+      responsavel: txt(d?.responsavel ?? e.config?.responsavel, 60),
       inicio_ponto: /^\d{4}-\d{2}-\d{2}$/.test(String(c.inicio_ponto ?? e.config?.inicio_ponto ?? '')) ? String(c.inicio_ponto ?? e.config?.inicio_ponto) : '',
       tolerancia_min: Math.max(0, Math.min(10, Number(c.tolerancia_min ?? 5))),
       exige_rosto: c.exige_rosto !== false, permite_pin: c.permite_pin !== false,
@@ -561,13 +566,52 @@ export function criarRh(ctx: Ctx) {
   }
   async function portalRhDecidir(token: unknown, id: unknown, aprovar: unknown, obs: unknown) {
     const s = await cpusis(token);
+    return decidirUm(s, id, aprovar, obs);
+  }
+  // aceitar (ou recusar) várias solicitações de uma vez: cada uma é decidida e registrada no histórico como se fosse sozinha
+  async function portalRhDecidirVarios(token: unknown, ids: unknown, aprovar: unknown, obs: unknown) {
+    const s = await cpusis(token);
+    const lista = Array.isArray(ids) ? Array.from(new Set(ids.map(Number).filter((n) => n > 0))) : [];
+    if (!lista.length) throw new Error('Selecione ao menos uma solicitação.');
+    if (lista.length > 200) throw new Error('Selecione no máximo 200 de cada vez.');
+    if (aprovar !== true && txt(obs, 500).length < 5) throw new Error('Para recusar, escreva o motivo da recusa: ele vai para todas as selecionadas e o colaborador vê.');
+    const feitas: string[] = [], erros: string[] = [];
+    for (const id of lista) {
+      try { feitas.push(await decidirUm(s, id, aprovar, obs, true)); } catch (e) { erros.push((e as Error).message); }
+    }
+    await logAcesso(s.login, 'rh-ajuste-lote', feitas.length + ' ' + (aprovar === true ? 'aprovadas' : 'recusadas') + (erros.length ? ', ' + erros.length + ' com erro' : ''));
+    return { feitas: feitas.length, protocolos: feitas, erros };
+  }
+  async function decidirUm(s: any, id: unknown, aprovar: unknown, obs: unknown, lote = false): Promise<any> {
     const a = await ajusteDaEmpresa(id);
     if (a.status !== 'pendente') throw new Error('Esta solicitação já foi decidida (' + a.status + ').');
     const observacao = txt(obs, 500);
     if (aprovar !== true && observacao.length < 5) throw new Error('Para recusar, escreva o motivo da recusa: ele fica no histórico e o colaborador vê.');
-    erroDb((await db.from('rh_ajustes').update({ status: aprovar === true ? 'aprovado' : 'recusado', decidido_por: s.login, decidido_em: new Date().toISOString(), observacao_gestor: observacao }).eq('id', a.id)).error);
+    erroDb((await db.from('rh_ajustes').update({ status: aprovar === true ? 'aprovado' : 'recusado', decidido_por: s.login, decidido_em: new Date().toISOString(), observacao_gestor: observacao || (lote ? 'Aceita em lote' : '') }).eq('id', a.id)).error);
+    if (lote) return a.protocolo;
     await logAcesso(s.login, 'rh-ajuste', a.protocolo + ' ' + (aprovar === true ? 'aprovado' : 'recusado'));
     return true;
+  }
+  // operadores da CPUSIS que podem ser responsáveis por uma empresa
+  async function operadores() {
+    const { data } = await db.from('usuarios').select('login, nome, perfil, ativo').in('perfil', ['admin', 'cpusis']);
+    return (data || []).filter((u: any) => u.ativo !== false).map((u: any) => ({ login: u.login, nome: u.nome || u.login }));
+  }
+  async function portalRhOperadores(token: unknown) { await cpusis(token); return operadores(); }
+  // avisos: solicitações aguardando decisão, por empresa; "minhas" = empresas em que sou o responsável (ou sem responsável)
+  async function portalRhAvisos(token: unknown) {
+    const s = await cpusis(token);
+    const [{ data: aj }, { data: emps }] = await Promise.all([
+      db.from('rh_ajustes').select('empresa_id, criado_em').eq('status', 'pendente'),
+      db.from('rh_empresas').select('id, cliente, config, ativo'),
+    ]);
+    const por: Record<number, { n: number; desde: string }> = {};
+    for (const a of aj || []) { const x = por[a.empresa_id] = por[a.empresa_id] || { n: 0, desde: a.criado_em }; x.n++; if (a.criado_em < x.desde) x.desde = a.criado_em; }
+    const empresas = (emps || []).filter((e: any) => por[e.id]).map((e: any) => {
+      const resp = String(e.config?.responsavel || '');
+      return { id: e.id, cliente: e.cliente, n: por[e.id].n, desde: por[e.id].desde, responsavel: resp, minha: !resp || resp === s.login };
+    }).sort((a: any, b: any) => Number(b.minha) - Number(a.minha) || b.n - a.n);
+    return { total: empresas.reduce((t: number, e: any) => t + e.n, 0), minhas: empresas.filter((e: any) => e.minha).reduce((t: number, e: any) => t + e.n, 0), empresas };
   }
   // lançamento do próprio RH (ex.: atestado entregue em papel): fica registrado como pedido do gestor e já aprovado, com o histórico das duas etapas
   async function portalRhLancarAjuste(token: unknown, empresaId: unknown, x: any) {
@@ -909,5 +953,5 @@ export function criarRh(ctx: Ctx) {
     return true;
   }
 
-  return { portalRhEmpresas, portalRhAtivarEmpresa, portalRhEmpresa, portalRhConsultarCnpj, portalRhCbo, portalRhPontoMes, portalRhSolicitacoes, portalRhSalvarHoras, portalRhFechamento, portalRhFecharMes, portalRhReabrirMes, portalRhBanco, portalRhBancoExtrato, portalRhBancoAjuste, portalRhDecidir, portalRhLancarAjuste, portalRhAnexo, portalRhHistorico, portalRhFeriados, portalRhSalvarFeriado, portalRhExcluirFeriado, portalRhFolgasSemana, portalRhMes, portalRhSalvarEmpresa, portalRhSalvarEscala, portalRhSalvarColaborador, portalRhNovaSenha, portalRhDesligar, portalRhReativar };
+  return { portalRhEmpresas, portalRhAtivarEmpresa, portalRhEmpresa, portalRhConsultarCnpj, portalRhCbo, portalRhPontoMes, portalRhSolicitacoes, portalRhDecidirVarios, portalRhOperadores, portalRhAvisos, portalRhSalvarHoras, portalRhFechamento, portalRhFecharMes, portalRhReabrirMes, portalRhBanco, portalRhBancoExtrato, portalRhBancoAjuste, portalRhDecidir, portalRhLancarAjuste, portalRhAnexo, portalRhHistorico, portalRhFeriados, portalRhSalvarFeriado, portalRhExcluirFeriado, portalRhFolgasSemana, portalRhMes, portalRhSalvarEmpresa, portalRhSalvarEscala, portalRhSalvarColaborador, portalRhNovaSenha, portalRhDesligar, portalRhReativar };
 }

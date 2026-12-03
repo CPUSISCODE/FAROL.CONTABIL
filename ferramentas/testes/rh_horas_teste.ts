@@ -11,7 +11,7 @@ const tab: any = {
     { id: 1, empresa_id: 2, nome: 'Felipe', sobrenome: 'Silva', cpf: '52998224725', ativo: true, escala_id: 1, admissao: '2025-01-01', login: '52998224725', senha_hash: 'S:x@1234', trocar_senha: false, acesso_ponto: true, biometria: 'recusou', pin_hash: 'S:2580' },
     { id: 2, empresa_id: 2, nome: 'Rafaela', sobrenome: '', cpf: '11144477735', ativo: true, escala_id: 1, admissao: '2025-01-01', regime_horas: 'banco_horas', login: '11144477735', senha_hash: 'S:x@1234', trocar_senha: false, acesso_ponto: true, biometria: 'recusou', pin_hash: 'S:2580' }],
   rh_marcacoes: [], rh_ajustes: [], rh_feriados: [{ id: 1, empresa_id: null, data: '2026-11-15', nome: 'Proclamação da República', tipo: 'feriado' }, { id: 2, empresa_id: null, data: '2026-11-20', nome: 'Consciência Negra', tipo: 'feriado' }],
-  rh_fechamentos: [], rh_banco_horas: [], rh_sessoes: [], rh_biometria: [],
+  rh_fechamentos: [], rh_banco_horas: [], unidades: [], xml_resumo: [], rh_sessoes: [], rh_biometria: [],
 };
 let id = 1;
 const bate = (c: number, d: string, hs: string[]) => hs.forEach((h) => tab.rh_marcacoes.push({ id: id++, empresa_id: 2, colaborador_id: c, nsr: id, data_hora: new Date(Date.parse('2026-11-' + d + 'T' + h + ':00Z') + 5 * 3600e3).toISOString() }));
@@ -36,7 +36,7 @@ bate(2, '04', ['06:30', '10:00', '12:00', '18:54']);   // banco: +2h
 bate(2, '05', ['06:30', '10:00', '12:00', '18:54']);   // +2h
 bate(2, '06', ['06:30', '10:00', '12:00', '15:54']);   // -1h
 tab.rh_ajustes.push({ id: 1, empresa_id: 2, colaborador_id: 2, tipo: 'folga', data: '2026-11-12', data_fim: '2026-11-12', status: 'aprovado', protocolo: 'AJ2026-000001', decidido_em: '2026-11-11T12:00:00Z' });
-const R = criarRh({ db: fakeDb(tab) as any, sessao: async () => ({ login: 'jose' }), perfilDe: () => 'admin', logAcesso: async () => {}, normal: (x: string) => x.toLowerCase() } as any);
+const R = criarRh({ db: fakeDb(tab) as any, sessao: async () => ({ login: 'jose' }), perfilDe: () => 'admin', logAcesso: async () => {}, normal: (x: string) => x.toLowerCase(), inativos: async () => new Set() } as any);
 const tenta = async (t: string, f: () => Promise<any>) => { try { await f(); console.log('  ', t, '-> ACEITOU'); } catch (e) { console.log('  ', t, '->', (e as Error).message); } };
 
 // jornada isolada
@@ -77,3 +77,14 @@ const H: any = await PO.rodar({ fn: 'pontoHoje', args: [L.r.token] });
 console.log('app hoje:', H.ok, JSON.stringify(H.r.horas));
 const P2 = await R.portalRhPontoMes('t', 2, '2026-11');
 for (const c of P2.colaboradores) for (const d of c.dias) for (const a of d.jornada.alertas) console.log('alerta', c.nome, d.data, a);
+// ---- solicitações em lote e avisos
+tab.usuarios = [{ login: 'jose', nome: 'José', perfil: 'admin', ativo: true }, { login: 'ana', nome: 'Ana', perfil: 'cpusis', ativo: true }];
+for (let i = 0; i < 3; i++) tab.rh_ajustes.push({ id: 50 + i, empresa_id: 2, colaborador_id: 1, tipo: 'inclusao', data: '2026-11-0' + (i + 1), hora: '16:54', status: 'pendente', protocolo: 'AJ2026-00005' + i, criado_em: '2026-12-01T12:00:00Z', motivo: 'esqueci' });
+console.log('avisos:', JSON.stringify(await R.portalRhAvisos('t')));
+await tenta('responsável inválido', () => R.portalRhSalvarEmpresa('t', 2, { responsavel: 'fulano' }));
+await R.portalRhSalvarEmpresa('t', 2, { responsavel: 'ana' });
+console.log('avisos com ana responsável:', JSON.stringify(await R.portalRhAvisos('t')), 'horas preservadas:', !!tab.rh_empresas[0].config.horas);
+await tenta('recusar em lote sem motivo', () => R.portalRhDecidirVarios('t', [50, 51], false, ''));
+console.log('lote:', JSON.stringify(await R.portalRhDecidirVarios('t', [50, 51, 52, 1], true, '')));
+console.log('status:', tab.rh_ajustes.filter((a: any) => a.id >= 50).map((a: any) => a.protocolo + ' ' + a.status + ' ' + a.observacao_gestor).join(' | '));
+console.log('lista empresas:', (await R.portalRhEmpresas('t')).empresas.map((e: any) => e.cliente + ' aguardando=' + e.aguardando + ' resp=' + e.responsavel).join(', '));

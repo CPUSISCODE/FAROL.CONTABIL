@@ -121,6 +121,10 @@ Liberado **só para a equipe CPUSIS** (perfis admin e cpusis); os demais veem a 
 - **Banco de horas (aba Banco de horas e no app):** extrato imutável `rh_banco_horas` (crédito, débito, pagamento, desconto, perdão, ajuste manual, estorno). O fechamento grava o movimento do mês;
   no último mês do período (ou na rescisão) o saldo positivo é pago como hora extra e o negativo descontado ou perdoado; acima do limite, paga no próprio mês. O colaborador vê no app o saldo,
   as horas a mais e a menos do mês e as horas de cada dia em **Meu mês**.
+- **Alertas e decisão em lote (portal 1.59):** cada empresa do RH pode ter um **operador responsável** (Dados da empresa; vazio = todos os operadores da CPUSIS).
+  A tela inicial mostra na bolha do RH quantas solicitações de ajuste aguardam decisão (as das empresas do operador primeiro) e um quadro com atalho para cada empresa;
+  a lista de empresas e a aba Batidas e ajustes também mostram a contagem (atualiza a cada 2 minutos). Na aba Batidas e ajustes dá para **selecionar todas** (ou algumas)
+  e aceitar ou recusar de uma vez (`portalRhDecidirVarios`): cada uma é decidida e registrada no histórico como se fosse sozinha; recusa em lote exige motivo, que vai para todas.
 - **Próximas etapas:** assinatura PAdES do comprovante, painel do dia, AFD e AEJ (CAdES), arquivo de importação para o sistema de folha de cada contabilidade, modo quiosque (um tablet para todos).
   O ponto só vale como oficial depois do registro do programa no INPI (o comprovante mostra "INPI: em registro").
 
