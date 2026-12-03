@@ -678,11 +678,99 @@ async function portalAdmin(token: unknown) {   // estrutura e regimes vêm do re
   return r.r;
 }
 
+
+// ---------------------------------------------------------------- SPED Fiscal: dados do contador (registro 0100), um por contabilidade
+const CAMPOS_CONTADOR = ['nome', 'cpf', 'crc', 'cnpj', 'cep', 'end', 'num', 'compl', 'bairro', 'fone', 'email', 'mun'];
+function cpfValido(c: string): boolean {
+  c = c.replace(/\D/g, ''); if (c.length !== 11 || /^(\d)\1+$/.test(c)) return false;
+  for (let t = 9; t < 11; t++) { let s = 0; for (let i = 0; i < t; i++) s += +c[i] * (t + 1 - i); if (((s * 10) % 11) % 10 !== +c[t]) return false; }
+  return true;
+}
+function contadorCompleto(d: any): boolean {
+  return !!d && !!String(d.nome || '').trim() && cpfValido(String(d.cpf || '')) && !!String(d.crc || '').trim() && /^\d{7}$/.test(String(d.mun || '').replace(/\D/g, '')) &&
+    /\S+@\S+\.\S+/.test(String(d.email || '')) && String(d.fone || '').replace(/\D/g, '').length >= 10;
+}
+// contabilidades do usuário que têm cliente obrigado ao SPED Fiscal: Lucro Presumido/Real (CRT 3) ou Simples acima do sublimite (CRT 2)
+async function portalSpedContador(token: unknown) {
+  const s = await sessao(token);
+  if (s.empresa) return { bloquear: false, lista: [] };
+  const us = await unidadesVisiveis(s);
+  const nomes: Record<string, string> = {}; const porId: Record<number, string> = {};
+  us.forEach((u: any) => { const n = normal(u.contabilidade); nomes[n] = nomes[n] || u.contabilidade; porId[u.id] = n; });
+  const desde = new Date(Date.now() - 100 * 86400e3).toISOString().slice(0, 7);
+  const obrig: Record<string, number> = {};
+  const ids = Object.keys(porId).map(Number);
+  for (let i = 0; i < ids.length; i += 300) {
+    const { data, error } = await db.from('resumos').select('unidade_id, crt:dados->>crt').in('unidade_id', ids.slice(i, i + 300)).gte('mes', desde);
+    erroDb(error);
+    (data || []).forEach((r: any) => { if (r.crt === '2' || r.crt === '3') obrig[porId[r.unidade_id]] = (obrig[porId[r.unidade_id]] || 0) + 1; });
+  }
+  (await todas<any>(() => db.from('regimes').select('contab_n, regime'))).forEach((r) => {
+    if (nomes[r.contab_n] && /PRESUMIDO|REAL|NORMAL/i.test(String(r.regime || ''))) obrig[r.contab_n] = (obrig[r.contab_n] || 0) + 1;
+  });
+  const chaves = Object.keys(nomes);
+  const { data: ds, error: e2 } = await db.from('contador_sped').select('contab_n, dados, atualizado_em, atualizado_por').in('contab_n', chaves.length ? chaves : ['-']);
+  erroDb(e2);
+  const dMap: Record<string, any> = {}; (ds || []).forEach((d: any) => (dMap[d.contab_n] = d));
+  const lista = chaves.sort().map((n) => ({ contabilidade: nomes[n], precisaSped: !!obrig[n], dados: dMap[n]?.dados || null, completo: contadorCompleto(dMap[n]?.dados),
+    atualizado: dMap[n]?.atualizado_em || null }));
+  const bloquear = perfilDe(s) === 'contador' && lista.some((x) => x.precisaSped && !x.completo);
+  return { bloquear, lista };
+}
+async function portalSpedContadorSalvar(token: unknown, contabilidade: unknown, dados: any) {
+  const s = await sessao(token);
+  const contab = String(contabilidade || '');
+  if (s.empresa || !contab || !podeVer(s, contab)) throw new Error('Sem acesso a esta contabilidade.');
+  const d: Record<string, string> = {};
+  CAMPOS_CONTADOR.forEach((k) => (d[k] = String((dados || {})[k] || '').trim().slice(0, 120)));
+  ['cpf', 'cnpj', 'cep', 'fone', 'mun'].forEach((k) => (d[k] = d[k].replace(/\D/g, '')));
+  if (!d.nome) throw new Error('Informe o nome do contador.');
+  if (!cpfValido(d.cpf)) throw new Error('CPF do contador inválido.');
+  if (!d.crc) throw new Error('Informe o CRC do contador.');
+  if (!/\S+@\S+\.\S+/.test(d.email)) throw new Error('Informe um e-mail válido.');
+  if (d.fone.length < 10) throw new Error('Informe o telefone com DDD.');
+  if (!/^\d{7}$/.test(d.mun)) throw new Error('Informe o município (código IBGE de 7 dígitos).');
+  if (d.cnpj && d.cnpj.length !== 14) throw new Error('CNPJ do escritório inválido (14 dígitos) ou deixe em branco.');
+  const { error } = await db.from('contador_sped').upsert({ contab_n: normal(contab), contabilidade: contab, dados: d, atualizado_em: new Date().toISOString(), atualizado_por: s.login }, { onConflict: 'contab_n' });
+  erroDb(error);
+  await logAcesso(s.login, 'sped_contador', 'dados do contador salvos · ' + contab);
+  return true;
+}
+
+
+// ---------------------------------------------------------------- preferências e valores informados (antes ficavam no navegador)
+// escopo 'usuario': do próprio login · escopo 'cliente': [contabilidade, cliente, subpasta], com controle de acesso
+function donoPref(s: Sessao, escopo: unknown, alvo: any): string {
+  if (escopo === 'usuario') return 'u:' + s.login;
+  if (escopo === 'cliente' && Array.isArray(alvo) && alvo.length >= 2) {
+    if (!podeVerUnidade(s, alvo[0], alvo[1])) throw new Error('Sem acesso a este cliente.');
+    return 'c:' + normal(alvo[0]) + '|' + normal(alvo[1]) + '|' + normal(alvo[2] || '');
+  }
+  throw new Error('Preferência inválida.');
+}
+async function portalPrefs(token: unknown, escopo: unknown, alvo: unknown) {
+  const s = await sessao(token);
+  const { data, error } = await db.from('portal_prefs').select('chave, valor').eq('dono', donoPref(s, escopo, alvo));
+  erroDb(error);
+  const out: Record<string, unknown> = {}; (data || []).forEach((r: any) => (out[r.chave] = r.valor));
+  return out;
+}
+async function portalPrefSalvar(token: unknown, escopo: unknown, alvo: unknown, chave: unknown, valor: unknown) {
+  const s = await sessao(token);
+  const k = String(chave || '');
+  if (!/^[a-z0-9_:.-]{1,60}$/i.test(k)) throw new Error('Preferência inválida.');
+  if (JSON.stringify(valor ?? null).length > 2000) throw new Error('Valor grande demais.');
+  const dono = donoPref(s, escopo, alvo);
+  if (valor === null || valor === undefined || valor === '') { erroDb((await db.from('portal_prefs').delete().eq('dono', dono).eq('chave', k)).error); return true; }
+  erroDb((await db.from('portal_prefs').upsert({ dono, chave: k, valor, atualizado_em: new Date().toISOString(), atualizado_por: s.login }, { onConflict: 'dono,chave' })).error);
+  return true;
+}
+
 const NATIVAS: Record<string, (...a: any[]) => Promise<unknown>> = {
   portalAparencia, portalDados, portalResumo, portalIndicadores, portalIndicadoresLote, portalSair, portalEu, portalTrocarSenha, portalNcmBase,
   portalUsuarios, portalSalvarUsuario, portalExcluirUsuario, portalSessoes, portalDerrubarSessoes, portalAuditoria, portalAdmin,
   ...FIN_FUNCOES, portalFinLoginEmpresa, ...COFRE, portalRoboStatus, portalRoboIgnorar, portalPendConcluir, portalPendReabrir, portalClientesAtivos, portalClienteAtivo, portalDuplicados,
-  ...RH,
+  ...RH, portalSpedContador, portalSpedContadorSalvar, portalPrefs, portalPrefSalvar,
 };
 const REPASSE = new Set(['portalArquivo', 'portalParte', 'portalCriarContabilidade', 'portalCriarCliente', 'portalSalvarRegime', 'portalServidores', 'portalSalvarServidor', 'portalUnificar', 'portalComando']);
 

@@ -236,38 +236,99 @@
     });
   }
 
+
+  /* ---------- dados do contador (registro 0100), guardados no banco do portal por contabilidade ---------- */
+  var MUNICIPIOS = [['1200401', 'Rio Branco - AC'], ['1200252', 'Epitaciolândia - AC'], ['1200104', 'Brasiléia - AC'], ['1200203', 'Cruzeiro do Sul - AC'], ['1200708', 'Xapuri - AC'],
+    ['1200500', 'Sena Madureira - AC'], ['1200609', 'Tarauacá - AC'], ['1200302', 'Feijó - AC'], ['1200450', 'Senador Guiomard - AC'], ['1200385', 'Plácido de Castro - AC'], ['1302603', 'Manaus - AM']];
+  function formContador(pendentes, obrigatorio, depois) {
+    var d = $('dlgContador'); if (!d) { d = document.createElement('dialog'); d.id = 'dlgContador'; d.setAttribute('aria-labelledby', 'dlgCtTit'); document.body.appendChild(d);
+      d.addEventListener('cancel', function (e) { if (d.dataset.obrig === '1') e.preventDefault(); }); }
+    d.dataset.obrig = obrigatorio ? '1' : '';
+    d.style.width = 'min(720px,calc(100vw - 32px))';
+    var i = 0;
+    var desenhar = function () {
+      var p = pendentes[i], v = p.dados || {}, ehLista = !v.mun || MUNICIPIOS.some(function (m) { return m[0] === v.mun; });
+      var cp = function (id, rot, val, extra) { return '<label for="' + id + '">' + rot + '<input id="' + id + '" value="' + esc(val || '') + '"' + (extra || '') + '></label>'; };
+      d.innerHTML = '<form class="form" id="fCt"><h2 id="dlgCtTit">Dados do contador para o SPED Fiscal</h2>' +
+        '<p class="nota"><b>' + esc(p.contabilidade) + '</b>' + (pendentes.length > 1 ? ' (' + (i + 1) + ' de ' + pendentes.length + ')' : '') + '</p>' +
+        '<p class="nota">O portal passa a gerar a <b>EFD ICMS/IPI (SPED Fiscal)</b> dos clientes do <b>Lucro Presumido</b> e do <b>Simples Nacional com excesso de sublimite</b>. ' +
+        'O arquivo leva os dados do contador responsável (registro 0100). Preencha uma vez: eles valem para todos os clientes desta contabilidade, atuais e futuros, e podem ser alterados depois.' +
+        (obrigatorio ? ' <b>O portal fica liberado assim que você salvar.</b>' : '') + '</p>' +
+        '<div class="g2">' + cp('ctNome', 'Nome completo *', v.nome, ' required maxlength="100"') + cp('ctCpf', 'CPF *', v.cpf, ' required inputmode="numeric" maxlength="14"') +
+        cp('ctCrc', 'CRC *', v.crc, ' required maxlength="15" placeholder="ex.: AC-001234/O-5"') + cp('ctCnpj', 'CNPJ do escritório', v.cnpj, ' inputmode="numeric" maxlength="18"') +
+        cp('ctEmail', 'E-mail *', v.email, ' required type="email" maxlength="60"') + cp('ctFone', 'Telefone com DDD *', v.fone, ' required inputmode="tel" maxlength="15"') +
+        '<label for="ctMunSel">Município do escritório *<select id="ctMunSel">' + MUNICIPIOS.map(function (m) { return '<option value="' + m[0] + '"' + (m[0] === v.mun ? ' selected' : '') + '>' + esc(m[1]) + '</option>'; }).join('') +
+          '<option value=""' + (!ehLista ? ' selected' : '') + '>Outro (informar o código IBGE)</option></select></label>' +
+        cp('ctMun', 'Código IBGE do município', ehLista ? '' : v.mun, ' inputmode="numeric" maxlength="7" placeholder="7 dígitos"') +
+        cp('ctCep', 'CEP', v.cep, ' inputmode="numeric" maxlength="9"') + cp('ctEnd', 'Endereço', v.end, ' maxlength="60"') + cp('ctNum', 'Número', v.num, ' maxlength="10"') +
+        cp('ctCompl', 'Complemento', v.compl, ' maxlength="60"') + cp('ctBairro', 'Bairro', v.bairro, ' maxlength="60"') + '</div>' +
+        '<p class="erro" id="ctErro" role="alert"></p><div class="ferr"><button class="btn" type="submit" id="ctOk">Salvar</button>' +
+        (obrigatorio ? '<button class="btn sec" type="button" id="ctSair">Sair do portal</button>' : '<button class="btn sec" type="button" id="ctFechar">Cancelar</button>') + '</div></form>';
+      var munOutro = function () { $('ctMun').closest('label').style.display = $('ctMunSel').value ? 'none' : ''; };
+      $('ctMunSel').onchange = munOutro; munOutro();
+      if ($('ctFechar')) $('ctFechar').onclick = function () { d.close(); };
+      if ($('ctSair')) $('ctSair').onclick = function () { d.dataset.obrig = ''; d.close(); sair(false); };
+      $('fCt').onsubmit = function (ev) {
+        ev.preventDefault();
+        var dados = { nome: $('ctNome').value, cpf: $('ctCpf').value, crc: $('ctCrc').value, cnpj: $('ctCnpj').value, email: $('ctEmail').value, fone: $('ctFone').value,
+          mun: $('ctMunSel').value || $('ctMun').value, cep: $('ctCep').value, end: $('ctEnd').value, num: $('ctNum').value, compl: $('ctCompl').value, bairro: $('ctBairro').value };
+        $('ctOk').disabled = true; $('ctErro').textContent = '';
+        chamar('portalSpedContadorSalvar', TOKEN, p.contabilidade, dados).then(function () {
+          i++;
+          if (i < pendentes.length) { desenhar(); return; }
+          d.dataset.obrig = ''; d.close(); if (depois) depois();
+        }).catch(function (e) { $('ctOk').disabled = false; $('ctErro').textContent = e.message; });
+      };
+    };
+    desenhar();
+    if (!d.open) d.showModal();
+  }
+  // no login do contador: se ele tem cliente obrigado ao SPED e os dados não estão completos, o portal só libera depois de preencher
+  window.spedContadorVerificar = function () {
+    if (!TOKEN || !DADOS || DADOS.empresa || DADOS.perfil !== 'contador') return;
+    chamar('portalSpedContador', TOKEN).then(function (r) {
+      if (!r || !r.bloquear) return;
+      var pend = (r.lista || []).filter(function (x) { return x.precisaSped && !x.completo; });
+      if (pend.length) formContador(pend, true, function () { alert('Dados salvos. Obrigado!'); });
+    }).catch(function () { });
+  };
+
   /* ---------- tela ---------- */
-  function cfgChave(tipo) { var u = ATUAL.u; return 'farol_sped_' + tipo + '_' + (tipo === 'contador' ? u.contabilidade : chaveUnid(u.contabilidade, rotuloPainel(u))); }
-  function ler(tipo) { try { return JSON.parse(localStorage.getItem(cfgChave(tipo)) || '{}'); } catch (e) { return {}; } }
-  function gravar(tipo, o) { try { localStorage.setItem(cfgChave(tipo), JSON.stringify(o)); } catch (e) { } }
   function latin1(s) { var b = new Uint8Array(s.length); for (var i = 0; i < s.length; i++) { var c = s.charCodeAt(i); b[i] = c < 256 ? c : 63; } return b; }
 
   window.telaSped = function (c) {
-    var r = RESUMO || {}, u = ATUAL.u, ct = ler('contador'), cl = ler('cliente');
+    var r = RESUMO || {}, u = ATUAL.u, ct = null, perfilEscolhido = false;
     var rg = String((DADOS.regimes && DADOS.regimes[chaveUnid(u.contabilidade, rotuloPainel(u))]) || '').toUpperCase();
     var sn = /SN|SIMPLES|MEI/.test(rg) || (!rg && String(r.crt) !== '3');
-    var campo = function (id, rot, v, ph) { return '<label for="' + id + '">' + rot + '<input id="' + id + '" value="' + esc(v || '') + '"' + (ph ? ' placeholder="' + esc(ph) + '"' : '') + '></label>'; };
+    var campo = function (id, rot, ph) { return '<label for="' + id + '">' + rot + '<input id="' + id + '"' + (ph ? ' placeholder="' + esc(ph) + '"' : '') + '></label>'; };
     c.innerHTML = '<div class="card"><p class="aviso warn" style="margin:0 0 8px"><b>Versão de teste</b> — visível só para a Cem Por Um Sistemas. Gera a EFD ICMS/IPI (SPED Fiscal) de ' + esc(nomeMes(ATUAL.mes)) +
       ' com os XML do portal, para validar no PVA da Receita. Ainda não substitui a escrituração do contador.</p>' +
       (sn ? '<p class="aviso">Cliente do <b>Simples Nacional</b>: só entrega a EFD quem passou do sublimite (ICMS fora do DAS). Gere apenas se for o caso.</p>' : '') +
-      '<p class="nota">Leiaute 020 (2026). Gera: Bloco 0 (empresa, contador, participantes, produtos das entradas), Bloco C (NF-e e NFC-e emitidas com C100/C190, canceladas, denegadas e inutilizadas; notas de compra com C100/C170/C190), Bloco E (apuração do ICMS próprio). Blocos B, D, G, H e K vão vazios.</p></div>' +
+      '<p class="nota">Leiaute 020 (2026). Gera: Bloco 0 (empresa, contador, participantes, produtos das entradas), Bloco C (NF-e e NFC-e emitidas com C100/C190, canceladas, denegadas e inutilizadas; notas de compra com C100/C170/C190), Bloco E (apuração do ICMS próprio). Blocos B, D, G, H e K vão vazios. Nada desta tela fica guardado no navegador.</p></div>' +
       '<div class="card"><h2>Dados para o arquivo</h2><div class="filtros">' +
-      '<label for="spPerfil">Perfil<select id="spPerfil"><option value="A">A (Amazonas)</option><option value="B">B (Acre)</option><option value="C">C</option></select></label>' +
-      campo('spSld', 'Saldo credor do mês anterior (R$)', cl.sldAnt, '0,00') + campo('spCodRec', 'Código de receita do ICMS (E116)', cl.codRec, 'código do estado') + campo('spVenc', 'Dia de vencimento do ICMS', cl.diaVenc, '10') +
-      '</div><h2 style="margin-top:10px">Contador (registro 0100) <span class="sub">fica guardado neste navegador, para todos os clientes de ' + esc(u.contabilidade) + '</span></h2><div class="filtros">' +
-      campo('spCtNome', 'Nome', ct.nome) + campo('spCtCpf', 'CPF', ct.cpf) + campo('spCtCrc', 'CRC', ct.crc) + campo('spCtCnpj', 'CNPJ do escritório', ct.cnpj) + campo('spCtCep', 'CEP', ct.cep) +
-      campo('spCtEnd', 'Endereço', ct.end) + campo('spCtNum', 'Número', ct.num) + campo('spCtBairro', 'Bairro', ct.bairro) + campo('spCtFone', 'Telefone', ct.fone) + campo('spCtEmail', 'E-mail', ct.email) + campo('spCtMun', 'Código IBGE do município', ct.mun, '1200252') +
-      '</div><div class="ferr"><button class="btn" type="button" id="spGerar">Gerar SPED Fiscal de ' + esc(nomeMes(ATUAL.mes)) + '</button><div class="barra hidden" id="spBarra"><i></i></div><span class="sub" id="spInfo"></span></div></div>' +
+      '<label for="spPerfil">Perfil<select id="spPerfil"><option value="">Pelo estado da empresa</option><option value="A">A (Amazonas)</option><option value="B">B (Acre)</option><option value="C">C</option></select></label>' +
+      campo('spSld', 'Saldo credor do mês anterior (R$)', '0,00') + campo('spCodRec', 'Código de receita do ICMS (E116)', 'código do estado') + campo('spVenc', 'Dia de vencimento do ICMS', '10') +
+      '</div><h2 style="margin-top:10px">Contador (registro 0100)</h2><p class="nota" id="spCt">Carregando os dados do contador…</p>' +
+      '<div class="ferr"><button class="btn sec" type="button" id="spCtEditar">Editar dados do contador</button></div>' +
+      '<div class="ferr"><button class="btn" type="button" id="spGerar">Gerar SPED Fiscal de ' + esc(nomeMes(ATUAL.mes)) + '</button><div class="barra hidden" id="spBarra"><i></i></div><span class="sub" id="spInfo"></span></div></div>' +
       '<div id="spRes"></div>';
-    var uf0 = (r.uf || '');
-    $('spPerfil').value = cl.perfil || PERFIL_UF[uf0] || 'B';
+    var mostrarCt = function () {
+      return chamar('portalSpedContador', TOKEN).then(function (rr) {
+        var it = (rr.lista || []).filter(function (x) { return norm(x.contabilidade) === norm(u.contabilidade); })[0];
+        ct = it && it.dados; if (!$('spCt')) return;
+        $('spCt').innerHTML = ct ? esc(ct.nome) + ' · CPF ' + esc(ct.cpf) + ' · CRC ' + esc(ct.crc) + ' · ' + esc(ct.email) + (it.completo ? '' : ' <span class="pill bad">incompleto</span>')
+          : '<span class="pill bad">não preenchido</span> O contador de ' + esc(u.contabilidade) + ' ainda não informou os dados. Preencha aqui ou peça para ele entrar no portal.';
+      }).catch(function (e) { if ($('spCt')) $('spCt').textContent = e.message; });
+    };
+    mostrarCt();
+    $('spCtEditar').onclick = function () { formContador([{ contabilidade: u.contabilidade, dados: ct }], false, mostrarCt); };
     var info = function (t, p) { $('spInfo').textContent = t; var b = $('spBarra'); if (p == null) b.classList.add('hidden'); else { b.classList.remove('hidden'); b.firstChild.style.width = Math.round(100 * p) + '%'; } };
     $('spGerar').onclick = function () {
-      var bt = this; bt.disabled = true;
-      var ctN = { nome: $('spCtNome').value, cpf: $('spCtCpf').value, crc: $('spCtCrc').value, cnpj: $('spCtCnpj').value, cep: $('spCtCep').value, end: $('spCtEnd').value, num: $('spCtNum').value,
-        bairro: $('spCtBairro').value, fone: $('spCtFone').value, email: $('spCtEmail').value, mun: $('spCtMun').value };
-      var clN = { perfil: $('spPerfil').value, sldAnt: $('spSld').value, codRec: $('spCodRec').value, diaVenc: $('spVenc').value };
-      gravar('contador', ctN); gravar('cliente', clN);
+      var bt = this;
+      if (!ct) { info('Preencha antes os dados do contador (botão "Editar dados do contador").', null); return; }
+      bt.disabled = true;
+      var ctN = ct, perfilTela = $('spPerfil').value;
+      var clN = { sldAnt: $('spSld').value, codRec: $('spCodRec').value, diaVenc: $('spVenc').value };
       var mes = ATUAL.mes, cnpj = soDig(r.cnpj);
       carregar(u, mes, info).then(function (dados) {
         // dados do próprio cliente: tirados da primeira nota emitida por ele
@@ -275,8 +336,7 @@
         dados.notas.some(function (x) { if (x.propria && x.nota) { emp = x.nota.emit; return true; } });
         if (!emp) dados.notas.some(function (x) { if (!x.propria && x.nota) { emp = x.nota.dest; return true; } });
         if (!emp) throw new Error('Nenhuma nota autorizada neste mês para identificar a empresa.');
-        if (!cl.perfil) $('spPerfil').value = PERFIL_UF[emp.uf] || 'A';   // primeira vez: perfil pelo estado da empresa
-        var cfg = { cnpj: cnpj, mes: mes, emp: emp, perfil: $('spPerfil').value, contador: ctN, sldAnt: Number(String(clN.sldAnt || '0').replace(/\./g, '').replace(',', '.')) || 0,
+        var cfg = { cnpj: cnpj, mes: mes, emp: emp, perfil: perfilTela || PERFIL_UF[emp.uf] || 'A', contador: ctN, sldAnt: Number(String(clN.sldAnt || '0').replace(/\./g, '').replace(',', '.')) || 0,
           codRec: clN.codRec, diaVenc: Number(clN.diaVenc) || 0 };
         info('Montando o arquivo…', 0.95);
         var res = gerar(cfg, dados.notas, dados.inuts);

@@ -9,7 +9,7 @@
   var EMBUTIDA = window.parent !== window;
   function token() {
     try { if (EMBUTIDA && window.parent.TOKEN) return window.parent.TOKEN; } catch (e) { }
-    try { return sessionStorage.getItem('portal_token'); } catch (e) { return null; }
+    return null;   // a chave só existe na memória do portal: nada fica no navegador
   }
   function status(t) { try { atualizarStatusBase(t); } catch (e) { } }
   var gate = $('authGate'), app = $('appRoot');
@@ -89,7 +89,7 @@
 
   // ---------- base fiscal (NCM, ST do Acre, MVA, monofásico) vinda do banco do Farol ----------
   var CH = 'farol-base-ncm';
-  function ler() { try { var c = JSON.parse(localStorage.getItem(CH) || 'null'); return c && c.versao && c.rows ? c : null; } catch (e) { return null; } }
+  var MEM = null; function ler() { return MEM && MEM.versao && MEM.rows ? MEM : null; }   // base só na memória da aba
   function registros(b) {
     return b.rows.map(function (r) {
       var p = r.split('|');
@@ -108,7 +108,7 @@
       }
       if (j.r.igual) return;
       aplicarBaseNcm(registros(j.r));
-      try { localStorage.setItem(CH, JSON.stringify({ versao: j.r.versao, segs: j.r.segs, monos: j.r.monos, rows: j.r.rows })); } catch (e) { }
+      MEM = { versao: j.r.versao, segs: j.r.segs, monos: j.r.monos, rows: j.r.rows };
     })
     .catch(function () { status(cache ? null : 'Sem conexão para baixar a base fiscal. Recarregue a página.'); });
 
@@ -131,7 +131,7 @@
     if (ev.origin !== location.origin || !ev.data) return;
     if (ev.data.tipo === 'xml' && typeof ev.data.texto === 'string') abrirXml(ev.data.texto);
   });
-  try { var pend = localStorage.getItem('farol_calc_xml'); if (pend) { localStorage.removeItem('farol_calc_xml'); abrirXml(pend); } } catch (e) { }
+  try { localStorage.removeItem('farol_calc_xml'); localStorage.removeItem(CH); } catch (e) { }   // limpa sobras de versões antigas
 
   // ---------- cClassTrib (IBS/CBS) pela tabela oficial da Receita, não só pelas regras próprias da calculadora ----------
   if (typeof window.classifyRT === 'function' && typeof window.farolClassificarRT === 'function') {
