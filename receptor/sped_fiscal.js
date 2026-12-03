@@ -2,7 +2,7 @@
    Gera o arquivo .txt do mês a partir dos XML que já estão no portal (NF-e, NFC-e emitidas, notas de compra,
    cancelamentos e inutilizações). Leiaute 020 (períodos de 2026). O arquivo é para validar no PVA da Receita:
    o código dos produtos nas entradas ainda é provisório (código do fornecedor), não há inventário (Bloco H),
-   ICMS-ST próprio (E200), DIFAL (E300) nem CT-e (Bloco D). Tudo isso aparece na lista de avisos. */
+   guia do ICMS-ST (E250), DIFAL (E300) nem CT-e (Bloco D). Tudo isso aparece na lista de avisos. */
 (function () {
   var COD_VER = { '2026': '020', '2027': '021' };
   var PERFIL_UF = { AC: 'B', AM: 'A' };
@@ -57,13 +57,26 @@
     var cst = it.cst || '90', credita = /^(00|10|20|51|70|90)$/.test(cst) && it.vICMS > 0;
     return { cst: o + cst, bc: credita ? it.vBC : 0, aliq: credita ? it.pICMS : 0, icms: credita ? it.vICMS : 0, bcst: it.vBCST, aliqst: it.pICMSST, st: it.vICMSST };
   }
-  function cfopEntrada(c) {
+  // Entrada: o CFOP do fornecedor (5/6/7xxx) vira o CFOP de entrada equivalente (1/2/3xxx).
+  // Vendas que não têm "par" na entrada (ex.: 5109/6110 para Zona Franca/Área de Livre Comércio,
+  // 5655 combustível) viram compra para comercialização: x102, ou x403 quando a mercadoria tem ST.
+  var CFOP_ENTRADA_OK = ('101 102 111 113 116 117 118 120 121 122 124 125 126 128 151 152 153 154 201 202 203 204 205 206 207 208 209 ' +
+    '251 252 253 254 255 256 257 301 302 303 304 305 306 351 352 353 354 355 356 360 401 403 406 407 408 409 410 411 414 415 ' +
+    '451 452 501 503 504 505 506 551 552 553 554 555 556 557 651 652 653 658 659 660 661 662 663 664 901 902 903 904 905 906 ' +
+    '907 908 909 910 911 912 913 914 915 916 917 918 919 920 921 922 923 924 925 926 931 932 933 934 949').split(' ');
+  function temSt(it) { return it.vICMSST > 0 || /^(10|30|60|70)$/.test(it.cst || '') || /^(201|202|203|500)$/.test(it.csosn || ''); }
+  function cfopEntrada(c, it, avisar) {
     c = String(c || ''); if (c.length !== 4) return c;
-    var d = { '5': '1', '6': '2', '7': '3' }[c[0]] || c[0], r = c.slice(1);
+    var d = { '5': '1', '6': '2', '7': '3' }[c[0]] || c[0], r = c.slice(1), st = it && temSt(it);
     if (/^(401|402|403|405)$/.test(r)) r = '403';
-    else if (/^(101|102)$/.test(r)) r = '102';
+    else if (/^1(0[1-9]|1\d|2\d)$/.test(r)) r = st ? '403' : '102';        // vendas (inclusive ZFM/ALC 109/110) = compra para comercialização
+    else if (/^65[1-9]|^66[0-7]$/.test(r)) r = st ? '652' : '652';          // combustível = compra de combustível para comercialização
+    if (CFOP_ENTRADA_OK.indexOf(r) < 0) { if (avisar) avisar('cfop' + c, 'CFOP ' + c + ' do fornecedor sem equivalente de entrada: lançado como ' + d + (st ? '403' : '102') + '; conferir'); r = st ? '403' : '102'; }
     return d + r;
   }
+  // código do estado (IBGE) pelos 2 primeiros dígitos do município
+  var UF_IBGE = { '11': 'RO', '12': 'AC', '13': 'AM', '14': 'RR', '15': 'PA', '16': 'AP', '17': 'TO', '21': 'MA', '22': 'PI', '23': 'CE', '24': 'RN', '25': 'PB', '26': 'PE', '27': 'AL', '28': 'SE', '29': 'BA',
+    '31': 'MG', '32': 'ES', '33': 'RJ', '35': 'SP', '41': 'PR', '42': 'SC', '43': 'RS', '50': 'MS', '51': 'MT', '52': 'GO', '53': 'DF' };
 
   /* ---------- montagem do arquivo ---------- */
   function gerar(cfg, notas, inuts) {
@@ -76,7 +89,7 @@
       var doc = soDig(p.cnpj || p.cpf); if (!doc) return '';
       if (!part[doc]) part[doc] = p; return doc;
     };
-    var deb = 0, cred = 0, stSaida = 0, difal = 0;
+    var deb = 0, cred = 0, stSaida = 0, difal = 0, ufSt = {}, unPorCod = {};
     var C = [];
     // ---- documentos ----
     notas.forEach(function (x) {
@@ -97,7 +110,8 @@
       nt.itens.forEach(function (it, i) {
         var e = propria ? null : entradaIcms(it);
         var cst = propria ? cstSaida(it) : e.cst;
-        var cfop = propria ? it.cfop : cfopEntrada(it.cfop);
+        var cfop = propria ? it.cfop : cfopEntrada(it.cfop, it, avisar);
+        if (it.vICMSST > 0) { ufSt[cfg.emp.uf] = 1; var pu = (propria ? nt.dest : nt.emit); var ufp = pu && (pu.uf || UF_IBGE[String(pu.mun || '').slice(0, 2)]); if (ufp) ufSt[ufp] = 1; }
         var aliq = propria ? it.pICMS : e.aliq;
         var bc = propria ? it.vBC : e.bc, icms = propria ? it.vICMS : e.icms;
         var vopr = it.vProd - it.vDesc + it.vFrete + it.vSeg + it.vOutro + it.vICMSST + it.vFCPST + it.vIPI - it.vICMSDeson;
@@ -110,8 +124,11 @@
         if (propria && it.vICMSST > 0) stSaida += it.vICMSST;
         if (propria && it.difal > 0) difal += it.difal;
         if (!propria) {
-          var cod = tx('F' + soDig(nt.emit.cnpj || nt.emit.cpf).slice(0, 8) + '-' + it.cProd, 60);
           var un = tx(it.uCom || 'UN', 6).toUpperCase();
+          var cod0 = tx('F' + soDig(nt.emit.cnpj || nt.emit.cpf).slice(0, 8) + '-' + it.cProd, 54);
+          // mesmo produto do fornecedor em unidades diferentes: um código por unidade (sem 0220, que pediria o fator de conversão)
+          var unCod = unPorCod[cod0] || (unPorCod[cod0] = un);
+          var cod = unCod === un ? cod0 : tx(cod0 + '-' + un, 60);
           unid[un] = 1;
           if (!itens[cod]) itens[cod] = { cod: cod, desc: tx(it.xProd, 255), ean: /^\d{8,14}$/.test(it.cEAN) ? it.cEAN : '', un: un, ncm: it.ncm, cest: it.cest };
           filhos.push(['C170', String(i + 1), cod, '', vq(it.qCom), un, v2(it.vProd), v2(it.vDesc), '0', cst, cfop, '', v2(e.bc), v2(e.aliq), v2(e.icms), v2(e.bcst), v2(e.aliqst), v2(e.st), '',
@@ -178,8 +195,16 @@
       linha(['E116', '000', v2(apurado), dt(pm + '-' + String(cfg.diaVenc || VENC_UF[e.uf] || 10).padStart(2, '0')), tx(cfg.codRec, 20), '', '', '', '', mes.slice(5, 7) + mes.slice(0, 4)]);
       if (!cfg.codRec) avisar('codRec', 'Código de receita do ICMS (E116) em branco: informe o código do estado antes de validar');
     }
+    // ICMS-ST: o PVA exige E200/E210 para cada estado com valor de ST nas notas (o do cliente e o do fornecedor/cliente)
+    if (stSaida > 0) ufSt[e.uf] = 1;
+    Object.keys(ufSt).sort().forEach(function (uf) {
+      linha(['E200', uf, dt(dIni), dt(dFim)]);
+      var ret = uf === e.uf ? Math.round(stSaida * 100) / 100 : 0;
+      linha(['E210', '1', '0,00', '0,00', '0,00', '0,00', '0,00', v2(ret), '0,00', '0,00', v2(ret), '0,00', v2(ret), '0,00', '0,00']);
+    });
     linha(['E990', String(L.length - iniE + 1)]);
-    if (stSaida > 0) avisar('st', 'O cliente reteve ICMS-ST nas próprias vendas (' + 'R$ ' + brl(stSaida) + '): falta a apuração do ICMS-ST (E200/E210), ainda não gerada');
+    if (Object.keys(ufSt).length) avisar('st0', 'Apuração do ICMS-ST (E200/E210) gerada para ' + Object.keys(ufSt).sort().join(', ') + ' só com o ST retido nas próprias vendas; a ST paga nas compras fica nas notas (C190). Conferir com o contador');
+    if (stSaida > 0) avisar('st', 'O cliente reteve ICMS-ST nas próprias vendas (R$ ' + brl(stSaida) + '): falta o registro E250 (guia do ST), ainda não gerado');
     if (difal > 0) avisar('difal', 'Há vendas para consumidor de outro estado com DIFAL (R$ ' + brl(difal) + '): falta a apuração E300/E310, ainda não gerada');
     // ---- G, H, K, 1 ----
     linha(['G001', '1']); linha(['G990', '2']);
