@@ -258,7 +258,7 @@ ul.lst{margin:6px 0 10px;padding-left:20px;display:grid;gap:4px}
 .ini-b:hover{transform:translateY(-4px);box-shadow:0 16px 36px rgba(0,0,0,.12)}.ini-b:focus-visible{outline:3px solid var(--brand);outline-offset:4px}
 .ini-ic{width:68px;height:68px;border-radius:50%;display:flex;align-items:center;justify-content:center}
 .ini-t{font-size:24px;font-weight:800;line-height:1.1}.ini-s{font-size:14px;color:var(--muted);line-height:1.4}
-.ini-aviso{position:absolute;top:18px;right:34px;min-width:30px;height:30px;padding:0 8px;border-radius:999px;background:var(--bad);color:#fff;font-weight:800;font-size:15px;display:flex;align-items:center;justify-content:center;box-shadow:0 0 0 4px var(--panel);animation:rhPulsa 1.6s ease-in-out 3}@keyframes rhPulsa{50%{transform:scale(1.15)}}.rh-avisos{max-width:860px;margin:22px auto 0;text-align:left;border-color:var(--warn)}.rh-emp .pill.bad{margin-top:4px}
+.rh-avisos{margin:0 0 14px;border-color:var(--warn);background:var(--warn-soft)}.rh-emp .pill.bad{margin-top:4px}
 .ini-tag{position:absolute;top:22px;font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;padding:4px 10px;border-radius:999px;background:var(--soft);color:var(--muted)}
 .ini-b.fis{border-color:color-mix(in srgb,var(--brand) 35%,var(--line))}.ini-b.fis .ini-ic{background:var(--brand-soft);color:var(--brand)}.ini-b.fis .ini-t{color:var(--brand)}
 .ini-b.rh{border-color:color-mix(in srgb,var(--info) 35%,var(--line))}.ini-b.rh .ini-ic{background:var(--info-soft);color:var(--info)}.ini-b.rh .ini-t{color:var(--info)}
@@ -555,30 +555,23 @@ function telaInicio() {
     '</div></div>';
   $('iniFiscal').onclick = entrarFiscal;
   $('iniRH').onclick = function () { if (podeRH()) telaRh(); else telaEmBreve('rh'); };
-  if (podeRH()) rhAvisos();
   $('iniBPO').onclick = function () { if (podeBPO()) entrarFinanceiro(); else telaEmBreve('bpo'); };
 }
-// solicitações de ajuste de ponto aguardando decisão: alerta na tela inicial e na lista do RH (atualiza a cada 2 minutos)
+// solicitações de ajuste de ponto aguardando decisão: observação no topo da lista de empresas do RH (atualiza a cada 2 minutos enquanto a lista estiver aberta)
 var RH_AVISOS = { t: 0 };
 function rhAvisos() {
-  chamar('portalRhAvisos', TOKEN).then(function (a) {
-    RH_AVISOS.dados = a;
-    var b = $('iniRH');
-    if (b) {
-      var old = b.querySelector('.ini-aviso'); if (old) old.remove();
-      if (a.total) b.insertAdjacentHTML('beforeend', '<span class="ini-aviso" title="Solicitações de ajuste de ponto aguardando decisão">' + (a.minhas || a.total) + '</span>');
-      var box = $('iniAvisos'); if (box) box.remove();
-      if (a.total) {
-        var mostra = a.empresas.filter(function (e) { return e.minha; }); if (!mostra.length) mostra = a.empresas;
-        b.closest('.ini').insertAdjacentHTML('beforeend', '<div class="card rh-avisos" id="iniAvisos"><b>🔔 ' + (a.minhas || a.total) + ' solicitação(ões) de ajuste de ponto aguardando a sua decisão</b>' +
-          (a.minhas < a.total ? '<span class="sub"> · ' + a.total + ' no total</span>' : '') + '<div class="ferr" style="margin-top:8px">' +
-          mostra.slice(0, 8).map(function (e) { return '<button type="button" class="btn sec" data-av="' + e.id + '">' + esc(e.cliente) + ' <span class="pill warn">' + e.n + '</span></button>'; }).join('') + '</div></div>');
-        document.querySelectorAll('[data-av]').forEach(function (x) { x.onclick = function () { RH.mesPonto = null; RH.filtroAj = 'pendente'; telaRhEmpresa(+x.dataset.av, 'ponto'); }; });
-      }
-    }
-  }).catch(function () {});
   clearTimeout(RH_AVISOS.t);
-  RH_AVISOS.t = setTimeout(function () { if ($('iniRH') || document.querySelector('.rh-emps')) rhAvisos(); }, 120000);
+  chamar('portalRhAvisos', TOKEN).then(function (a) {
+    var lista = document.querySelector('.rh-emps'); if (!lista) return;
+    var box = $('rhAvisos'); if (box) box.remove();
+    if (!a.total) return;
+    var mostra = a.empresas.filter(function (e) { return e.minha; }); if (!mostra.length) mostra = a.empresas;
+    lista.insertAdjacentHTML('beforebegin', '<div class="card rh-avisos" id="rhAvisos"><b>🔔 Observação: ' + (a.minhas || a.total) + ' solicitação(ões) de ajuste de ponto aguardando decisão</b>' +
+      (a.minhas && a.minhas < a.total ? '<span class="sub"> · ' + a.total + ' no total (as outras são de empresas com outro responsável)</span>' : '') + '<div class="ferr" style="margin-top:8px">' +
+      mostra.slice(0, 10).map(function (e) { return '<button type="button" class="btn sec" data-av="' + e.id + '">' + esc(e.cliente) + ' <span class="pill warn">' + e.n + '</span></button>'; }).join('') + '</div></div>');
+    document.querySelectorAll('[data-av]').forEach(function (x) { x.onclick = function () { RH.mesPonto = null; RH.filtroAj = 'pendente'; telaRhEmpresa(+x.dataset.av, 'ponto'); }; });
+    RH_AVISOS.t = setTimeout(function () { if (document.querySelector('.rh-emps')) rhAvisos(); }, 120000);
+  }).catch(function () {});
 }
 function entrarFiscal() {
   menuTopo(true);
@@ -715,10 +708,12 @@ function rhDesenharEmpresa() {
   $('tela').innerHTML = rhTopo(e.cliente, true) +
     '<p class="sub rh-sub">' + esc(e.contabilidade) + (e.cnpj ? ' · CNPJ ' + esc(e.cnpj) : ' · <b style="color:var(--bad)">sem CNPJ cadastrado</b>') + '</p>' +
     rhRegraHtml(r.regra, r.fases) +
+    (r.aguardando && RH.aba !== 'ponto' ? '<div class="card rh-avisos">🔔 <b>Observação:</b> ' + r.aguardando + ' solicitação(ões) de ajuste de ponto aguardando decisão. <button type="button" class="lnk" id="rhIrSol">Ver agora →</button></div>' : '') +
     '<div class="abas" role="tablist">' + abas.map(function (a) { return '<button type="button" class="tab" role="tab" data-a="' + a[0] + '" aria-selected="' + (RH.aba === a[0]) + '">' + a[1] + '</button>'; }).join('') + '</div>' +
     '<div id="rhCorpo"></div>';
   rhLigarTopo();
   document.querySelectorAll('.abas .tab').forEach(function (b) { b.onclick = function () { RH.aba = b.dataset.a; rhDesenharEmpresa(); }; });
+  if ($('rhIrSol')) $('rhIrSol').onclick = function () { RH.aba = 'ponto'; RH.filtroAj = 'pendente'; rhDesenharEmpresa(); };
   if (RH.aba === 'escalas') rhAbaEscalasMes(); else if (RH.aba === 'dados') rhAbaDados();
   else if (RH.aba === 'folgas') rhAbaFolgasMes(); else if (RH.aba === 'feriados') rhAbaFeriados();
   else if (RH.aba === 'colab') rhAbaColab();
