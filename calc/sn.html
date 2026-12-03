@@ -1912,7 +1912,8 @@ function renderXmlTable(){
     rbt12InfoEl.innerHTML = 'Simples Nacional — Anexo I (Comércio), <b>' + anexoI.numero + 'ª faixa</b> · alíquota nominal ' + anexoI.nominal.toFixed(2) + '% · <b>alíquota efetiva: ' + anexoI.efetiva.toFixed(2) + '%</b>' +
       (faixa6 ? ' · nesta faixa o ICMS é recolhido fora do DAS, direto ao estado' : '');
   } else {
-    rbt12InfoEl.style.display = 'none';
+    rbt12InfoEl.style.display = 'block';
+    rbt12InfoEl.innerHTML = '<b>Informe a RBT12</b> (receita bruta dos últimos 12 meses) para calcular o imposto do Simples Nacional de cada produto.';
   }
   document.getElementById('thIcmsLp').style.display = faixa6 ? '' : 'none';
 
@@ -1962,7 +1963,7 @@ function renderXmlTable(){
       '<td class="num">' + (calc.anexoI ? brl(calc.impostoSaidaSN) : '<span class="hint" style="margin:0;">informe RBT12</span>') + '</td>' +
       '<td class="num" style="display:' + (faixa6 ? '' : 'none') + ';">' + (calc.icmsVenda > 0 ? brl(calc.icmsVenda) : '—') + '</td>' +
       '<td class="num">' + code(codes.venda) + '<br><span class="hint" style="margin:1px 0 0;">' + codes.vendaLabel + ' · ' + vendaAnnotation + '</span></td>' +
-      '<td class="num">' + code(codes.pis) + '</td>' +
+      '<td class="num">' + code(codes.pis) + '<br><span class="hint" style="margin:1px 0 0;white-space:nowrap">' + (row.entrada.mono ? 'monofásico: não paga' : (calc.anexoI ? 'no DAS: ' + brl(calc.pisCofinsDAS) + '/un.' : 'paga no DAS')) + '</span></td>' +
       '<td class="num"><input type="number" class="cell-input lucro-input" data-idx="' + idx + '" value="' + calc.lucroPctDisplay.toFixed(2) + '" step="0.1"></td>' +
       '<td class="num"><input type="number" class="cell-input price-input" data-idx="' + idx + '" value="' + calc.precoVenda.toFixed(2) + '" step="0.01"></td>' +
       '<td class="num">' + brl(calc.lucroRS) + '</td>';
@@ -3054,10 +3055,27 @@ document.getElementById('auditTemplateBtn').addEventListener('click', function(e
       }
     }).catch(function (e) { alert('Não consegui abrir este XML na calculadora: ' + e.message); });
   }
+  // ---------- dados do cliente vindos do portal (RBT12 no Simples, receita do trimestre no Presumido) ----------
+  // Preenche o campo só se ele estiver vazio ou se foi o próprio portal que preencheu antes; o que o usuário digitou fica.
+  function dadosCliente(d) {
+    var el = $('xmlRbt12'), v = Number(d.rbt12) || 0;
+    if (!el || !(v > 0)) return;
+    if (el.value && el.dataset.portal !== '1') return;
+    el.value = v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    el.dataset.portal = '1';
+    el.title = d.origem || 'Preenchido pelo portal';
+    el.addEventListener('input', function () { el.dataset.portal = ''; }, { once: true });
+    var aviso = $('farolDadosPortal');
+    if (!aviso) { aviso = document.createElement('div'); aviso.id = 'farolDadosPortal'; aviso.className = 'hint'; aviso.style.margin = '2px 0 0'; el.parentNode.appendChild(aviso); }
+    aviso.textContent = d.origem || 'Preenchido pelo portal.';
+    try { if (typeof xmlItemsState !== 'undefined' && xmlItemsState.length) renderXmlTable(); } catch (e) { }
+  }
+  window.farolDadosCliente = dadosCliente;
   window.farolAbrirXml = abrirXml;
   window.addEventListener('message', function (ev) {
     if (ev.origin !== location.origin || !ev.data) return;
     if (ev.data.tipo === 'xml' && typeof ev.data.texto === 'string') abrirXml(ev.data.texto);
+    if (ev.data.tipo === 'cliente') dadosCliente(ev.data);
   });
   try { var pend = localStorage.getItem('farol_calc_xml'); if (pend) { localStorage.removeItem('farol_calc_xml'); abrirXml(pend); } } catch (e) { }
 

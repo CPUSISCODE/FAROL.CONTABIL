@@ -4244,7 +4244,7 @@ function guiaAuto() {
   }
 
   /* ---------------- calculadoras (SN e LP) ---------------- */
-  window.VERSAO_PORTAL = '1.55';
+  window.VERSAO_PORTAL = '1.56';
   window.BASE_CALC = /(^|\.)github\.io$|^farol\.test$/.test(location.hostname) ? 'calc/' : 'https://cpusiscode.github.io/FAROL.CONTABIL/calc/';
   var CALC_SEL = null;
   function quadro(regime, id) {
@@ -4282,7 +4282,24 @@ function guiaAuto() {
       '<div class="ferr"><button class="btn sec" type="button" id="ccCarregar">Listar as notas de compra de ' + esc(nomeMes(ATUAL.mes)) + '</button><div class="barra hidden" id="ccBarra"><i></i></div><span class="sub" id="ccInfo"></span></div><div id="ccNotas"></div></section>' +
       quadro(rg, 'calcCli');
     $('ccCarregar').onclick = function () { listarCompras(); };
+    var f = $('calcCli'); if (f) f.addEventListener('load', function () { enviarDadosCalc(); });
   };
+  // RBT12 (Simples) e receita do trimestre (Presumido) já calculadas pelo portal vão para a calculadora
+  var DADOS_CALC = null;
+  function enviarDadosCalc() {
+    var f = $('calcCli'); if (!f || !window.farolDadosApuracao || !USA_BANCO) return Promise.resolve();
+    return window.farolDadosApuracao().then(function (r) {
+      var m = { tipo: 'cliente', mes: ATUAL.mes };
+      if (r.simples) {
+        m.rbt12 = r.simples.rbt12;
+        m.origem = 'RBT12 ' + (r.simples.rbtFonte === 'informada' ? 'informada na Apuração fiscal' : 'estimada pelo portal com os XML (informe a do PGDAS-D na Apuração fiscal para o valor exato)');
+      } else if (r.presumido && r.presumido.ir) {
+        m.receitaTri = r.presumido.ir.receitaTrimestre;
+        m.origem = 'Receita do ' + (r.presumido.ir.trimestre || 'trimestre') + ' somada pelo portal com os XML de venda';
+      }
+      DADOS_CALC = m; f = $('calcCli'); if (f) f.contentWindow.postMessage(m, location.origin);
+    }).catch(function () { });
+  }
   function infoCc(t, p) { if (!$('ccInfo')) return; $('ccInfo').textContent = t; var b = $('ccBarra'); if (p == null) b.classList.add('hidden'); else { b.classList.remove('hidden'); b.firstChild.style.width = (100 * p) + '%'; } }
   function listarCompras() {
     var u = ATUAL.u, ck = chaveUnid(u.contabilidade, rotuloPainel(u));
@@ -4310,6 +4327,7 @@ function guiaAuto() {
   function abrirNaCalc(d) {
     textoXml(d).then(function (t) {
       var f = $('calcCli'); if (!f) return;
+      if (DADOS_CALC) f.contentWindow.postMessage(DADOS_CALC, location.origin); else enviarDadosCalc();
       f.contentWindow.postMessage({ tipo: 'xml', texto: t }, location.origin);
     });
   }
@@ -4926,6 +4944,12 @@ tr.cf-sel.aberta td{background:rgba(127,127,127,.1)}
       .catch(function (e) { throw new Error(/Failed to fetch|NetworkError|Load failed/i.test(e.message) ? 'Sem conexão com o servidor. Confira a internet e tente de novo.' : e.message); })
       .then(function (j) { if (j.ok) return j.r; if (/SESSAO_EXPIRADA/.test(j.erro)) sair(true); throw new Error(j.erro); });
   }
+  // dados da apuração para a calculadora do cliente (RBT12 do Simples, receita do trimestre do Presumido)
+  window.farolDadosApuracao = function () {
+    var ck = chave(), rbt = rbtSalva();
+    if (AP && AP.ck === ck && AP.rbt === rbt) return Promise.resolve(AP.r);
+    return chamar(rbt).then(function (r) { AP = { ck: ck, rbt: rbt, r: r }; return r; });
+  };
   window.telaApuracao = function (c) {
     if (!USA_BANCO) { c.innerHTML = '<div class="card"><p class="nota">A apuração fiscal usa o banco de dados do portal. Abra o portal pelo link oficial, sem o "?banco=0" no final.</p></div>'; return; }
     var ck = chave(), rbt = rbtSalva();
