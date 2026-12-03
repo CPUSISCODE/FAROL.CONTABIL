@@ -931,7 +931,7 @@
 // Relação de NCMs (10.687 códigos de mercadorias).
 //
 // A base não fica mais embutida neste arquivo: é servida pela tabela public.ncm
-// do Supabase, baixada uma vez após o login e mantida só na memória da aba. A partir
+// do Supabase, baixada uma vez após o login e guardada no localStorage. A partir
 // daí a ferramenta abre com a cópia local, mesmo sem internet, e só volta ao
 // servidor quando a versão da base muda. Ver sincronizarBase() no script de acesso.
 let dbByCode = {};
@@ -2166,7 +2166,7 @@ function lpRenderXmlTable(){
       '<td class="num">' + brl(c.tributosVenda) + '</td>' +
       '<td class="num"><b>' + brl(c.cmv) + '</b></td>' +
       '<td class="num">' + code(cstIcms) + '<br><span class="hint" style="margin:1px 0 0;">CST</span></td>' +
-      '<td class="num">' + code(cstPis) + '<br><span class="hint" style="margin:1px 0 0;white-space:nowrap">' + (row.entrada.mono ? 'monofásico: não paga' : 'paga ' + (LP_RATES[regime].pis + LP_RATES[regime].cofins).toFixed(2).replace('.', ',') + '% · ' + brl(c.pisCofinsVenda) + '/un.') + '</span></td>' +
+      '<td class="num">' + code(cstPis) + '</td>' +
       '<td class="num"><input type="number" class="cell-input lp-lucro-input" data-idx="' + idx + '" value="' + c.lucroPctDisplay.toFixed(2) + '" step="0.1"></td>' +
       '<td class="num"><input type="number" class="cell-input lp-price-input" data-idx="' + idx + '" value="' + c.precoVenda.toFixed(2) + '" step="0.01"></td>' +
       '<td class="num">' + brl(c.lucroRS) + '</td>';
@@ -3112,27 +3112,10 @@ document.getElementById('auditTemplateBtn').addEventListener('click', function(e
       }
     }).catch(function (e) { alert('Não consegui abrir este XML na calculadora: ' + e.message); });
   }
-  // ---------- dados do cliente vindos do portal (RBT12 no Simples, receita do trimestre no Presumido) ----------
-  // Preenche o campo só se ele estiver vazio ou se foi o próprio portal que preencheu antes; o que o usuário digitou fica.
-  function dadosCliente(d) {
-    var el = $('lpReceitaTrimestre'), v = Number(d.receitaTri) || 0;
-    if (!el || !(v > 0)) return;
-    if (el.value && el.dataset.portal !== '1') return;
-    el.value = v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-    el.dataset.portal = '1';
-    el.title = d.origem || 'Preenchido pelo portal';
-    el.addEventListener('input', function () { el.dataset.portal = ''; }, { once: true });
-    var aviso = $('farolDadosPortal');
-    if (!aviso) { aviso = document.createElement('div'); aviso.id = 'farolDadosPortal'; aviso.className = 'hint'; aviso.style.margin = '2px 0 0'; el.parentNode.appendChild(aviso); }
-    aviso.textContent = d.origem || 'Preenchido pelo portal.';
-    try { if (typeof refreshLpTaxRatesInfo === 'function') refreshLpTaxRatesInfo(); if (typeof lpXmlItemsState !== 'undefined' && lpXmlItemsState.length) lpRenderXmlTable(); } catch (e) { }
-  }
-  window.farolDadosCliente = dadosCliente;
   window.farolAbrirXml = abrirXml;
   window.addEventListener('message', function (ev) {
     if (ev.origin !== location.origin || !ev.data) return;
     if (ev.data.tipo === 'xml' && typeof ev.data.texto === 'string') abrirXml(ev.data.texto);
-    if (ev.data.tipo === 'cliente') dadosCliente(ev.data);
   });
   try { localStorage.removeItem('farol_calc_xml'); localStorage.removeItem(CH); } catch (e) { }   // limpa sobras de versões antigas
 
