@@ -123,6 +123,62 @@ export function validarEscala(e: any, dataRef = refEscalas()) {
   return { erros, avisos, semanalMin: maxSem, diasTrab: maxDias, semanas: n, fase: f.nome };
 }
 
+// ---------------------------------------------------------------- folgas da semana
+// A semana vai de segunda a domingo. As folgas devidas são as da escala naquela semana (na 5x2, 2).
+// Folga é todo dia sem batida que seja folga da escala OU dia em que a empresa fechou (folga coletiva)
+// OU folga compensatória aprovada. Se o colaborador bate ponto num dia de folga, a folga "fica devendo":
+// precisa sair outra na mesma semana; uma folga coletiva da empresa naquela semana já cobre.
+// Semana encerrada com folga faltando = folga não concedida (compensar ou pagar em dobro: Lei 605/1949, art. 9º; Súmula 146 do TST).
+const addDias = (iso: string, n: number) => { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+const diaSemana = (iso: string) => new Date(iso + 'T12:00:00Z').getUTCDay();
+export const segundaDe = (iso: string) => addDias(iso, -((diaSemana(iso) + 6) % 7));
+// o que a escala prevê para uma data
+export function diaPrevisto(esc: any, iso: string): Dia {
+  if (!esc) return { trabalha: false };
+  if (esc.tipo === 'ciclo') {
+    const c = esc.ciclo || {}, t = Number(c.trabalho_h), f = Number(c.folga_h);
+    if (!(t > 0 && f > 0) || !/^\d{4}-\d{2}-\d{2}$/.test(c.data_base || '')) return { trabalha: false };
+    const horas = (Date.parse(iso + 'T00:00:00Z') - Date.parse(c.data_base + 'T00:00:00Z')) / 3600e3;
+    const pos = ((horas % (t + f)) + (t + f)) % (t + f);
+    return pos < t ? { trabalha: true, e1: c.e1, s1: c.s1, e2: c.e2, s2: c.s2 } : { trabalha: false };
+  }
+  const ws = Array.isArray(esc.ciclo?.semanas) && esc.ciclo.semanas.length > 1 ? esc.ciclo.semanas : [esc.dias || []];
+  let k = 0;
+  if (ws.length > 1 && /^\d{4}-\d{2}-\d{2}$/.test(esc.ciclo.data_base || '')) {
+    const sem = Math.floor((Date.parse(segundaDe(iso) + 'T00:00:00Z') - Date.parse(esc.ciclo.data_base + 'T00:00:00Z')) / (7 * 86400e3));
+    k = ((sem % ws.length) + ws.length) % ws.length;
+  }
+  return (ws[k] || [])[diaSemana(iso)] || { trabalha: false };
+}
+export type DiaApurado = { data: string; previsto: boolean; trabalhou: boolean; fechado: string; situacao: 'trabalho' | 'trabalho_em_folga' | 'folga' | 'folga_coletiva' | 'folga_compensatoria' | 'falta' | 'futuro' | 'feriado' };
+export function apurarFolgasSemana(p: { segunda: string; escala: any; trabalhou: Set<string>; coletivas: Map<string, string>; feriados?: Map<string, string>; compensatorias?: Set<string>; hoje: string; folgasMin?: number }) {
+  const dias: DiaApurado[] = [];
+  let devidas = 0, gozadas = 0, futurasPossiveis = 0;
+  for (let i = 0; i < 7; i++) {
+    const data = addDias(p.segunda, i), prev = diaPrevisto(p.escala, data).trabalha;
+    const trab = p.trabalhou.has(data), col = p.coletivas.get(data) || '', fer = p.feriados?.get(data) || '';
+    if (!prev) devidas++;
+    let situacao: DiaApurado['situacao'];
+    if (trab) situacao = prev && !col ? 'trabalho' : 'trabalho_em_folga';
+    else if (data > p.hoje || (data === p.hoje && prev)) { situacao = 'futuro'; if (!prev || col) futurasPossiveis++; }
+    else if (col) { situacao = 'folga_coletiva'; gozadas++; }
+    else if (p.compensatorias?.has(data)) { situacao = 'folga_compensatoria'; gozadas++; }
+    else if (!prev) { situacao = 'folga'; gozadas++; }
+    else if (fer) situacao = 'feriado';
+    else situacao = 'falta';
+    dias.push({ data, previsto: prev, trabalhou: trab, fechado: col, situacao });
+  }
+  devidas = Math.max(devidas, p.folgasMin ?? 0);
+  const encerrada = addDias(p.segunda, 6) < p.hoje;
+  const faltam = Math.max(0, devidas - gozadas);
+  const status = faltam === 0 ? 'ok' : encerrada ? 'nao_concedida' : faltam > futurasPossiveis ? 'pendente' : 'previsto';
+  const msg = status === 'ok' ? 'Folgas da semana cumpridas (' + gozadas + ' de ' + devidas + ').'
+    : status === 'previsto' ? 'Faltam ' + faltam + ' folga(s), já previstas nos próximos dias da semana.'
+    : status === 'pendente' ? 'Precisa tirar mais ' + (faltam - futurasPossiveis) + ' folga(s) até domingo ' + addDias(p.segunda, 6).split('-').reverse().join('/') + ': trabalhou em dia de folga.'
+    : 'Folga não concedida na semana (' + faltam + '): compensar ou pagar em dobro (Lei 605/1949, art. 9º; Súmula 146 do TST).';
+  return { segunda: p.segunda, domingo: addDias(p.segunda, 6), devidas, gozadas, faltam, status, msg, dias };
+}
+
 const d5 = (e1: string, s1: string, e2: string, s2: string, quais: number[]): Dia[] =>
   [0, 1, 2, 3, 4, 5, 6].map((i) => (quais.includes(i) ? { trabalha: true, e1, s1, e2, s2 } : { trabalha: false }));
 export const MODELOS = [
@@ -293,6 +349,69 @@ export function criarRh(ctx: Ctx) {
     return { ...r, cnpj: fmtCnpj(r.cnpj) };
   }
 
+  // feriados e folgas coletivas: nacionais (empresa_id nulo) + os da empresa
+  async function diasSemExpediente(empresaId: number, de: string, ate: string) {
+    const { data, error } = await db.from('rh_feriados').select('id, empresa_id, data, nome, tipo').or('empresa_id.is.null,empresa_id.eq.' + empresaId).gte('data', de).lte('data', ate).order('data');
+    erroDb(error); return data || [];
+  }
+  async function portalRhFeriados(token: unknown, empresaId: unknown, ano: unknown) {
+    await cpusis(token);
+    const e = await empresa(empresaId), a = /^\d{4}$/.test(String(ano)) ? String(ano) : hoje().slice(0, 4);
+    return { ano: a, dias: await diasSemExpediente(e.id, a + '-01-01', a + '-12-31') };
+  }
+  async function portalRhSalvarFeriado(token: unknown, empresaId: unknown, d: any) {
+    const s = await cpusis(token);
+    const e = await empresa(empresaId);
+    const data = String(d?.data || ''), nome = txt(d?.nome, 80), tipo = d?.tipo === 'folga_coletiva' ? 'folga_coletiva' : 'feriado';
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(data)) throw new Error('Informe a data.');
+    if (!nome) throw new Error('Informe a descrição (ex.: Aniversário da cidade, Inventário, Natal).');
+    const { data: ja } = await db.from('rh_feriados').select('id, empresa_id').eq('data', data).or('empresa_id.is.null,empresa_id.eq.' + e.id);
+    if ((ja || []).some((x: any) => x.empresa_id === null)) throw new Error(tipo === 'feriado' ? 'Esta data já é feriado nacional.'
+      : 'Esta data já é feriado nacional: o feriado é um descanso à parte e não conta como folga da semana (Lei 605/1949). Escolha outro dia para a folga coletiva.');
+    if ((ja || []).some((x: any) => x.empresa_id === e.id)) erroDb((await db.from('rh_feriados').update({ nome, tipo }).eq('empresa_id', e.id).eq('data', data)).error);
+    else erroDb((await db.from('rh_feriados').insert({ empresa_id: e.id, data, nome, tipo, criado_por: s.login })).error);
+    await logAcesso(s.login, 'rh-feriado', e.cliente + ' · ' + data + ' · ' + tipo);
+    return true;
+  }
+  async function portalRhExcluirFeriado(token: unknown, id: unknown) {
+    const s = await cpusis(token);
+    const { data: f } = await db.from('rh_feriados').select('id, empresa_id, data').eq('id', Number(id)).maybeSingle();
+    if (!f) throw new Error('Data não encontrada.');
+    if (f.empresa_id === null) throw new Error('Feriado nacional não pode ser removido.');
+    erroDb((await db.from('rh_feriados').delete().eq('id', f.id)).error);
+    await logAcesso(s.login, 'rh-feriado-excluir', String(f.data));
+    return true;
+  }
+  // folgas da semana de cada colaborador (segunda a domingo)
+  async function portalRhFolgasSemana(token: unknown, empresaId: unknown, data: unknown) {
+    await cpusis(token);
+    const e = await empresa(empresaId);
+    const seg = segundaDe(/^\d{4}-\d{2}-\d{2}$/.test(String(data)) ? String(data) : hoje()), dom = addDias(seg, 6);
+    const [{ data: col, error: e1 }, { data: esc, error: e2 }, dias] = await Promise.all([
+      db.from('rh_colaboradores').select('id, nome, cargo, escala_id, admissao, demissao').eq('empresa_id', e.id).eq('ativo', true).order('nome'),
+      db.from('rh_escalas').select('*').eq('empresa_id', e.id),
+      diasSemExpediente(e.id, seg, dom),
+    ]);
+    erroDb(e1); erroDb(e2);
+    const ids = (col || []).map((c: any) => c.id);
+    const { data: marc, error: e3 } = ids.length ? await db.from('rh_marcacoes').select('colaborador_id, data_hora').in('colaborador_id', ids)
+      .gte('data_hora', seg + 'T05:00:00Z').lt('data_hora', addDias(dom, 1) + 'T05:00:00Z') : { data: [], error: null };
+    erroDb(e3);
+    const { data: aj } = ids.length ? await db.from('rh_ajustes').select('colaborador_id, data').in('colaborador_id', ids).eq('tipo', 'folga').eq('status', 'aprovado').gte('data', seg).lte('data', dom) : { data: [] };
+    const coletivas = new Map<string, string>(), feriados = new Map<string, string>();
+    dias.forEach((d: any) => (d.tipo === 'folga_coletiva' ? coletivas : feriados).set(d.data, d.nome));
+    const regra = regraJornada(seg);
+    const lista = (col || []).map((c: any) => {
+      const trabalhou = new Set<string>(), comp = new Set<string>();
+      (marc || []).forEach((m: any) => { if (m.colaborador_id === c.id) trabalhou.add(new Date(Date.parse(m.data_hora) - 5 * 3600e3).toISOString().slice(0, 10)); });
+      (aj || []).forEach((a: any) => { if (a.colaborador_id === c.id) comp.add(a.data); });
+      const escala = (esc || []).find((x: any) => x.id === c.escala_id);
+      const r = apurarFolgasSemana({ segunda: seg, escala, trabalhou, coletivas, feriados, compensatorias: comp, hoje: hoje(), folgasMin: escala?.regime_especial ? 0 : regra.folgasSem });
+      return { id: c.id, nome: c.nome, cargo: c.cargo, escala: escala?.nome || '', ...r };
+    });
+    return { segunda: seg, domingo: dom, hoje: hoje(), regra, coletivas: Object.fromEntries(coletivas), feriados: Object.fromEntries(feriados), colaboradores: lista };
+  }
+
   async function portalRhSalvarEscala(token: unknown, empresaId: unknown, x: any) {
     const s = await cpusis(token);
     const e = await empresa(empresaId);
@@ -400,5 +519,5 @@ export function criarRh(ctx: Ctx) {
     return true;
   }
 
-  return { portalRhEmpresas, portalRhAtivarEmpresa, portalRhEmpresa, portalRhConsultarCnpj, portalRhSalvarEmpresa, portalRhSalvarEscala, portalRhSalvarColaborador, portalRhNovaSenha, portalRhDesligar, portalRhReativar };
+  return { portalRhEmpresas, portalRhAtivarEmpresa, portalRhEmpresa, portalRhConsultarCnpj, portalRhFeriados, portalRhSalvarFeriado, portalRhExcluirFeriado, portalRhFolgasSemana, portalRhSalvarEmpresa, portalRhSalvarEscala, portalRhSalvarColaborador, portalRhNovaSenha, portalRhDesligar, portalRhReativar };
 }
