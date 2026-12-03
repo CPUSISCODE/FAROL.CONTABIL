@@ -60,6 +60,7 @@ registro de acessos com IP; CSP no portal publicado (`ferramentas/publicar_porta
 - Depois do login, todo usuário cai na tela **Para onde você quer ir?** com três bolhas: **Fiscal**, **RH** e **BPO Financeiro**. O botão **Início** do menu volta para ela.
 - **Fiscal** abre o que o portal já tinha (Central para a CPUSIS; painel, clientes ou "Minha empresa" para os outros perfis).
 - **BPO Financeiro** abre o financeiro para quem tem o módulo `bpo`; quem não tem vê a tela **Em breve**.
+- Na tela das bolhas e no aviso **Em breve** o cabeçalho não mostra o menu (só nome, Minha senha, Ajuda e Sair); o menu volta ao entrar em Fiscal ou BPO Financeiro (portal 1.46).
 - **RH** ainda está em construção: por enquanto todos veem a tela **Em breve** (`podeRH()` em `Portal.html`).
 
 ## Pendências concluídas à mão e clientes sem informação do mês (26/11/2026)

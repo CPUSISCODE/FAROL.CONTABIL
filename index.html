@@ -477,11 +477,13 @@ if (MODO_WEB) chamar('portalAparencia').then(function (ap) {
   if (JSON.stringify(ap) !== JSON.stringify(APARENCIA_ATUAL)) aplicarAparencia(ap);
 }).catch(function () {});
 document.querySelector('.nav').addEventListener('click', function (ev) { var b = ev.target.closest('button'); if (!b || !DADOS) return; if (b.dataset.t === 'inicio') telaInicio(); else if (b.dataset.t === 'central') telaCentral(); else if (b.dataset.t === 'painel') telaPainel(); else if (b.dataset.t === 'config') telaConfig(); else if (b.dataset.t === 'servidores') telaServidores(); else if (b.dataset.t === 'calc') telaCalculadoras(); else if (b.dataset.t === 'acessos') telaAcessos(); else if (b.dataset.t === 'cofre') telaCofre(); else if (b.dataset.t === 'financeiro') { if (DADOS.empresa) telaFinCliente(DADOS.empresa.contabilidade, DADOS.empresa.cliente, ''); else telaFinanceiro(); } else telaLista(); });
-function marcarNav(t) { document.querySelectorAll('.nav button').forEach(function (b) { if (b.dataset.t === t) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }); }
+function marcarNav(t) { menuTopo(t !== 'inicio' && t !== 'embreve'); document.querySelectorAll('.nav button').forEach(function (b) { if (b.dataset.t === t) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }); }
 
 /* ---------------- tela inicial: 3 módulos (Fiscal · RH · BPO Financeiro) — desde portal 1.45 ---------------- */
 // RH ainda não foi liberado para nenhum login; BPO Financeiro segue o módulo 'bpo' do login
 function podeRH() { return false; }
+// na tela inicial (bolhas) e no aviso Em breve o cabeçalho não mostra o menu: só nome, senha, ajuda e sair
+function menuTopo(ver) { var n = document.querySelector('.nav'); if (n) n.classList.toggle('hidden', !ver); }
 function podeBPO() { return mod('bpo'); }
 function telaInicio() {
   marcarNav('inicio'); ATUAL = null; RESUMO = null;
@@ -507,6 +509,7 @@ function telaInicio() {
   $('iniBPO').onclick = function () { if (podeBPO()) entrarFinanceiro(); else telaEmBreve('bpo'); };
 }
 function entrarFiscal() {
+  menuTopo(true);
   var d = DADOS, cp = d.perfil === 'admin' || d.perfil === 'cpusis' || (!d.perfil && d.admin);
   if (d.empresa) {
     if ((d.unidades || []).length === 1 && d.unidades[0].meses.length) abrir(d.unidades[0]);
@@ -517,6 +520,7 @@ function entrarFiscal() {
   else { marcarNav(''); $('tela').innerHTML = '<div class="card vazio">Seu login ainda não tem acesso à parte fiscal. Fale com a CPUSIS.</div>'; }
 }
 function entrarFinanceiro() {
+  menuTopo(true);
   if (DADOS.empresa) telaFinCliente(DADOS.empresa.contabilidade, DADOS.empresa.cliente, ''); else telaFinanceiro();
 }
 var EM_BREVE = {
@@ -526,7 +530,7 @@ var EM_BREVE = {
     itens: ['Contas a pagar e a receber organizadas por categoria', 'Conciliação dos extratos bancários e das taxas de cartão', 'DRE e fluxo de caixa do mês', 'Acompanhamento semanal de um operador da CPUSIS'] }
 };
 function telaEmBreve(qual) {
-  var m = EM_BREVE[qual]; marcarNav('');
+  var m = EM_BREVE[qual]; marcarNav('embreve');
   var zap = 'https://wa.me/5568999626799?text=' + encodeURIComponent('Olá! Quero saber mais sobre o ' + m.titulo.split(' — ')[0] + ' do Farol Contábil.');
   $('tela').innerHTML = '<div class="eb ' + m.cls + '" role="status">' +
     '<span class="eb-ic" aria-hidden="true"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>' +
@@ -3270,7 +3274,7 @@ function guiaAuto() {
   }
 
   /* ---------------- calculadoras (SN e LP) ---------------- */
-  window.VERSAO_PORTAL = '1.45';
+  window.VERSAO_PORTAL = '1.46';
   window.BASE_CALC = /(^|\.)github\.io$|^farol\.test$/.test(location.hostname) ? 'calc/' : 'https://cpusiscode.github.io/FAROL.CONTABIL/calc/';
   var CALC_SEL = null;
   function quadro(regime, id) {
