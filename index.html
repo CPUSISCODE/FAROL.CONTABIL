@@ -287,7 +287,7 @@ dialog.rh-dlg{width:min(860px,calc(100vw - 24px))}.rh-dlg h2{margin:0}
 .rh-dias td,.rh-dias th{padding:6px 8px}.rh-dias input[type=time]{min-width:96px}.rh-dias input:disabled{opacity:.35}
 .rh-mods{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px}.rh-mod{display:grid;gap:4px;text-align:left;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px;cursor:pointer;font:inherit;color:var(--ink)}.rh-mod:hover{border-color:var(--info)}
 .rh-senha{display:grid;grid-template-columns:1fr 1fr;gap:12px}.rh-senha div{border:1px dashed var(--line);border-radius:10px;padding:12px;display:grid;gap:4px}.rh-senha b{font-size:20px}
-.rh-form{display:grid;gap:12px}
+.rh-form{display:grid;gap:12px}.rh-cnpj{display:flex;gap:8px}.rh-cnpj input{flex:1}
 </style>
 </head>
 <body>
@@ -611,15 +611,30 @@ function rhDlgAtivar() {
   var d = rhDlg(), disp = (RH.lista && RH.lista.disponiveis) || [];
   d.innerHTML = '<h2>Ativar RH para um cliente</h2>' +
     (disp.length ? '<label>Cliente<input id="rhBusca" type="search" placeholder="Digite para filtrar"><select id="rhCli" size="8">' +
-      disp.map(function (x, i) { return '<option value="' + i + '">' + esc(x.cliente + ' — ' + x.contabilidade) + '</option>'; }).join('') + '</select></label>' +
-      '<label>Razão social (como sai no comprovante de ponto)<input id="rhRazao"></label>' +
-      '<label>CNPJ do empregador<input id="rhCnpj" inputmode="numeric" placeholder="00.000.000/0000-00"></label>'
+      disp.map(function (x, i) { return '<option value="' + i + '">' + esc(x.cliente + ' — ' + x.contabilidade + (x.cnpj ? ' · ' + x.cnpj : '')) + '</option>'; }).join('') + '</select></label>' +
+      '<label>CNPJ do empregador<input id="rhCnpj" inputmode="numeric" placeholder="vem dos XML do cliente"></label>' +
+      '<label>Razão social (como sai no comprovante de ponto)<input id="rhRazao" placeholder="preenchida pela consulta do CNPJ"></label>' +
+      '<p class="nota" id="rhInfo">Ao escolher o cliente, o CNPJ vem das notas fiscais que o portal já tem e a razão social vem da consulta pública do CNPJ.</p>'
       : '<p class="nota">Todos os clientes do portal já estão no RH.</p>') +
     '<p class="erro" id="rhErr"></p><div class="ferr">' + (disp.length ? '<button class="btn" type="button" id="rhOk">Ativar</button>' : '') + '<button class="btn sec" type="button" id="rhX">Cancelar</button></div>';
   d.showModal();
   $('rhX').onclick = function () { d.close(); };
   if (!disp.length) return;
-  $('rhCli').onchange = function () { var x = disp[+$('rhCli').value]; if (x && !$('rhRazao').value) $('rhRazao').value = x.cliente; };
+  var buscarCnpj = function () {
+    var c = $('rhCnpj').value.replace(/\D/g, ''); if (c.length !== 14) return;
+    $('rhInfo').textContent = 'Consultando o CNPJ…';
+    chamar('portalRhConsultarCnpj', TOKEN, c).then(function (r) {
+      if ($('rhCnpj').value.replace(/\D/g, '') !== c) return;
+      $('rhRazao').value = r.razao || $('rhRazao').value;
+      $('rhInfo').textContent = (r.razao ? r.razao : '') + (r.situacao ? ' · situação ' + r.situacao : '') + (r.endereco ? ' · ' + r.endereco : '');
+    }).catch(function (e) { $('rhInfo').textContent = e.message; });
+  };
+  $('rhCli').onchange = function () {
+    var x = disp[+$('rhCli').value]; if (!x) return;
+    $('rhCnpj').value = x.cnpj || ''; $('rhRazao').value = '';
+    if (x.cnpj) buscarCnpj(); else $('rhInfo').textContent = 'Este cliente ainda não tem notas no portal com CNPJ: digite o CNPJ.';
+  };
+  $('rhCnpj').onchange = buscarCnpj;
   $('rhBusca').oninput = function () {
     var q = this.value.toUpperCase();
     Array.prototype.forEach.call($('rhCli').options, function (o) { o.hidden = q && o.textContent.toUpperCase().indexOf(q) < 0; });
@@ -628,7 +643,7 @@ function rhDlgAtivar() {
     var x = disp[+$('rhCli').value]; if (!x) { $('rhErr').textContent = 'Escolha o cliente na lista.'; return; }
     this.disabled = true;
     chamar('portalRhAtivarEmpresa', TOKEN, { contabilidade: x.contabilidade, cliente: x.cliente, razao: $('rhRazao').value, cnpj: $('rhCnpj').value })
-      .then(function (r) { d.close(); telaRhEmpresa(r.id, 'dados'); })
+      .then(function (r) { d.close(); telaRhEmpresa(r.id, 'escalas'); })
       .catch(function (e) { $('rhOk').disabled = false; $('rhErr').textContent = e.message; });
   };
 }
@@ -831,9 +846,10 @@ function rhAbaDados() {
   var e = RH.emp.empresa, c = e.config || {}, g = c.geocerca || {};
   $('rhCorpo').innerHTML = '<div class="card rh-form"><div class="rh-g2">' +
     '<label class="rh-l2">Razão social (sai no comprovante de ponto)<input id="dRaz" value="' + esc(e.razao || e.cliente) + '"></label>' +
-    '<label>CNPJ (ou CPF do empregador)<input id="dCnpj" inputmode="numeric" value="' + esc(e.cnpj || '') + '"></label>' +
+    '<label>CNPJ (ou CPF do empregador)<span class="rh-cnpj"><input id="dCnpj" inputmode="numeric" value="' + esc(e.cnpj || '') + '"><button type="button" class="btn sec" id="dBusca">Buscar dados</button></span></label>' +
     '<label>CEI / CAEPF / CNO (se houver)<input id="dCei" value="' + esc(e.cei_caepf_cno || '') + '"></label>' +
-    '<label>Tolerância geral por marcação (minutos, até 10 no dia)<input id="dTol" type="number" min="0" max="10" value="' + (c.tolerancia_min != null ? c.tolerancia_min : 5) + '"></label></div>' +
+    '<label>Tolerância geral por marcação (minutos, até 10 no dia)<input id="dTol" type="number" min="0" max="10" value="' + (c.tolerancia_min != null ? c.tolerancia_min : 5) + '"></label>' +
+    '<label class="rh-l2">Endereço<input id="dEnd" value="' + esc(c.endereco || '') + '"></label></div>' +
     '<fieldset class="rh-fs"><legend>Local de trabalho (geocerca)</legend><div class="rh-g4">' +
     '<label>Latitude<input id="dLat" value="' + esc(g.lat != null ? g.lat : '') + '"></label><label>Longitude<input id="dLng" value="' + esc(g.lng != null ? g.lng : '') + '"></label>' +
     '<label>Raio (metros)<input id="dRaio" type="number" value="' + esc(g.raio_m || 100) + '"></label>' +
@@ -843,6 +859,13 @@ function rhAbaDados() {
     '<label class="chave"><input type="checkbox" id="dRosto"' + (c.exige_rosto !== false ? ' checked' : '') + '>Reconhecimento facial com prova de vida</label>' +
     '<label class="chave"><input type="checkbox" id="dPin"' + (c.permite_pin !== false ? ' checked' : '') + '>Permitir PIN para quem recusar a biometria</label></div></fieldset>' +
     '<p class="erro" id="dErr"></p><p class="nota ok" id="dOkMsg"></p><div class="ferr"><button type="button" class="btn" id="dOk">Salvar</button></div></div>';
+  $('dBusca').onclick = function () {
+    var b = this; b.disabled = true; $('dErr').textContent = ''; $('dOkMsg').textContent = 'Consultando o CNPJ…';
+    chamar('portalRhConsultarCnpj', TOKEN, $('dCnpj').value).then(function (r) {
+      b.disabled = false; $('dCnpj').value = r.cnpj; if (r.razao) $('dRaz').value = r.razao; if (r.endereco) $('dEnd').value = r.endereco;
+      $('dOkMsg').textContent = 'Dados preenchidos pela consulta pública (situação ' + (r.situacao || '?') + '). Confira e clique em Salvar.';
+    }).catch(function (x) { b.disabled = false; $('dOkMsg').textContent = ''; $('dErr').textContent = x.message; });
+  };
   $('dAqui').onclick = function () {
     if (!navigator.geolocation) { $('dErr').textContent = 'Este navegador não informa a localização.'; return; }
     navigator.geolocation.getCurrentPosition(function (p) { $('dLat').value = p.coords.latitude.toFixed(6); $('dLng').value = p.coords.longitude.toFixed(6); },
@@ -851,9 +874,9 @@ function rhAbaDados() {
   $('dOk').onclick = function () {
     var b = this; b.disabled = true; $('dErr').textContent = ''; $('dOkMsg').textContent = '';
     var lat = $('dLat').value.replace(',', '.'), lng = $('dLng').value.replace(',', '.');
-    chamar('portalRhSalvarEmpresa', TOKEN, e.id, { razao: $('dRaz').value, cnpj: $('dCnpj').value, cei_caepf_cno: $('dCei').value,
+    chamar('portalRhSalvarEmpresa', TOKEN, e.id, { razao: $('dRaz').value, cnpj: $('dCnpj').value, cei_caepf_cno: $('dCei').value, endereco: $('dEnd').value,
       config: { tolerancia_min: +$('dTol').value, exige_rosto: $('dRosto').checked, permite_pin: $('dPin').checked, geocerca: lat && lng ? { lat: +lat, lng: +lng, raio_m: +$('dRaio').value } : null } })
-      .then(function () { b.disabled = false; $('dOkMsg').textContent = 'Salvo.'; chamar('portalRhEmpresa', TOKEN, e.id).then(function (r) { RH.emp = r; }); })
+      .then(function () { b.disabled = false; telaRhEmpresa(e.id, 'dados'); })
       .catch(function (x) { b.disabled = false; $('dErr').textContent = x.message; });
   };
 }
@@ -3588,7 +3611,7 @@ function guiaAuto() {
   }
 
   /* ---------------- calculadoras (SN e LP) ---------------- */
-  window.VERSAO_PORTAL = '1.48';
+  window.VERSAO_PORTAL = '1.49';
   window.BASE_CALC = /(^|\.)github\.io$|^farol\.test$/.test(location.hostname) ? 'calc/' : 'https://cpusiscode.github.io/FAROL.CONTABIL/calc/';
   var CALC_SEL = null;
   function quadro(regime, id) {

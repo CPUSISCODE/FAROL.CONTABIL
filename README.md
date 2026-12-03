@@ -69,6 +69,7 @@ Liberado **só para a equipe CPUSIS** (perfis admin e cpusis); os demais veem a 
 
 - **Etapa 1 (no ar):** ativar o RH por cliente, dados do empregador (razão, CNPJ, CEI/CAEPF/CNO, geocerca, rosto/PIN), **escalas** e **colaboradores**
   (login do app de ponto = CPF; senha inicial gerada e mostrada uma vez; desligamento apaga o modelo do rosto).
+- **Dados do empregador automáticos (portal 1.49):** o CNPJ vem do resumo mais recente dos XML do cliente (`dados.cnpj`) e a razão social e o endereço vêm da consulta pública do CNPJ (BrasilAPI), ao ativar e ao abrir uma empresa sem esses dados. Matriz e filiais com CNPJs diferentes viram empregadores separados ("CLIENTE / PASTA"). Botão "Buscar dados" na aba Dados da empresa.
 - **Escalas e a EC 141/2026:** a função `validarEscala` (`supabase/functions/farol/rh.ts`) confere as escalas pela regra da 5x2 desde já
   (vale a partir de 16/12/2026): 2 folgas por semana, até 42 h semanais (40 h a partir de 16/12/2027), intervalo de 1 h acima de 6 h e de 15 min de 4 a 6 h (art. 71 CLT),
   11 h entre jornadas (art. 66), no máximo 10 h no dia, aviso acima de 8 h (exige acordo de compensação) e domingo no comércio (Lei 10.101/2000, art. 6º).
