@@ -55,6 +55,13 @@ bloqueio por login (8 erros/15 min) e por IP (60 erros/15 min), contado antes de
 derrubada ao trocar senha/perfil; saída automática da tela após 1 h parada; troca de senha obrigatória quando marcada;
 registro de acessos com IP; CSP no portal publicado (`ferramentas/publicar_portal.py` gera o `index.html`).
 
+## Tela inicial com 3 módulos (portal 1.45 · 02/12/2026)
+
+- Depois do login, todo usuário cai na tela **Para onde você quer ir?** com três bolhas: **Fiscal**, **RH** e **BPO Financeiro**. O botão **Início** do menu volta para ela.
+- **Fiscal** abre o que o portal já tinha (Central para a CPUSIS; painel, clientes ou "Minha empresa" para os outros perfis).
+- **BPO Financeiro** abre o financeiro para quem tem o módulo `bpo`; quem não tem vê a tela **Em breve**.
+- **RH** ainda está em construção: por enquanto todos veem a tela **Em breve** (`podeRH()` em `Portal.html`).
+
 ## Pendências concluídas à mão e clientes sem informação do mês (26/11/2026)
 
 - Dentro do cliente, o quadro **Pendências do mês** lista contingência, rejeitada, em digitação, sem XML e numeração pulada. A CPUSIS e a contabilidade (cliente não) podem marcar uma, várias ou todas como **concluídas**, com observação. Fica gravado em `pendencias_baixa` (quem, quando) e no registro de acessos, e dá para reabrir.

@@ -249,6 +249,24 @@ td.b{font-weight:700;white-space:normal}
 #rfSec .minis.rf4{grid-template-columns:repeat(4,minmax(0,1fr))}@media (max-width:760px){#rfSec .minis.rf4{grid-template-columns:repeat(2,minmax(0,1fr))}}
 ul.lst{margin:6px 0 10px;padding-left:20px;display:grid;gap:4px}
 .cf-tab td{vertical-align:top}.pd-feita td{opacity:.7}.pd .tbl td{vertical-align:top}.cf-hoje td{background:color-mix(in srgb,var(--warn) 7%,transparent)}.cf-faixas{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px;margin:12px 0}.cf-faixa{display:flex;flex-direction:column;gap:2px;text-align:left;background:var(--card,#fff);border:1px solid var(--line);border-top:4px solid var(--c);border-radius:10px;padding:10px 12px;cursor:pointer;font:inherit;color:inherit}.cf-faixa.sel{outline:2px solid var(--c);outline-offset:1px}.cf-faixa .r{font-size:12px;opacity:.75}.cf-faixa .v{font-size:24px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--c)}.cf-faixa .d{font-size:11px;opacity:.65;min-height:13px}.cf-num{white-space:nowrap;font-variant-numeric:tabular-nums}.cf-num b{font-size:14px}.cf-seg{font-family:ui-monospace,Consolas,monospace;letter-spacing:.5px}.cf-seg.aberto{background:var(--warn-bg,#fff4d6);padding:1px 5px;border-radius:5px;user-select:all}
+.ini{max-width:1100px;margin:0 auto;padding:36px 8px 24px;display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center}
+.ini h1{margin:0;font-size:clamp(26px,3.4vw,38px);letter-spacing:-.02em}.ini-ola{margin:0;color:var(--muted);font-size:15px}
+.ini-g{display:flex;flex-wrap:wrap;justify-content:center;gap:clamp(20px,4vw,48px);margin-top:30px;width:100%}
+.ini-b{position:relative;width:270px;height:270px;border-radius:50%;background:var(--panel);border:2px solid var(--line);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:28px;cursor:pointer;font:inherit;color:var(--ink);transition:transform .15s ease,box-shadow .15s ease}
+.ini-b:hover{transform:translateY(-4px);box-shadow:0 16px 36px rgba(0,0,0,.12)}.ini-b:focus-visible{outline:3px solid var(--brand);outline-offset:4px}
+.ini-ic{width:68px;height:68px;border-radius:50%;display:flex;align-items:center;justify-content:center}
+.ini-t{font-size:24px;font-weight:800;line-height:1.1}.ini-s{font-size:14px;color:var(--muted);line-height:1.4}
+.ini-tag{position:absolute;top:22px;font-size:11px;font-weight:700;letter-spacing:.05em;text-transform:uppercase;padding:4px 10px;border-radius:999px;background:var(--soft);color:var(--muted)}
+.ini-b.fis{border-color:color-mix(in srgb,var(--brand) 35%,var(--line))}.ini-b.fis .ini-ic{background:var(--brand-soft);color:var(--brand)}.ini-b.fis .ini-t{color:var(--brand)}
+.ini-b.rh{border-color:color-mix(in srgb,var(--info) 35%,var(--line))}.ini-b.rh .ini-ic{background:var(--info-soft);color:var(--info)}.ini-b.rh .ini-t{color:var(--info)}
+.ini-b.bpo{border-color:color-mix(in srgb,var(--mei) 40%,var(--line))}.ini-b.bpo .ini-ic{background:var(--mei-soft);color:var(--mei)}.ini-b.bpo .ini-t{color:var(--mei)}
+@media (max-width:560px){.ini-b{width:240px;height:240px;gap:6px;padding:22px}.ini-t{font-size:21px}.ini-ic{width:54px;height:54px}.ini-ic svg{width:28px;height:28px}.ini-tag{top:16px}.ini-b .ini-tag+.ini-ic{margin-top:18px}}
+.eb{max-width:720px;margin:28px auto;background:var(--panel);border:1px solid var(--line);border-top:6px solid var(--info);border-radius:16px;padding:clamp(22px,4vw,40px);display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center}
+.eb.bpo{border-top-color:var(--mei)}.eb-ic{width:76px;height:76px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--info-soft);color:var(--info)}.eb.bpo .eb-ic{background:var(--mei-soft);color:var(--mei)}
+.eb-tag{margin:0;font-size:13px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--info)}.eb.bpo .eb-tag{color:var(--mei)}
+.eb h1{margin:0;font-size:clamp(22px,2.8vw,30px);letter-spacing:-.01em}.eb-msg{margin:0;font-size:16px;line-height:1.55;max-width:560px}
+.eb-l{list-style:none;margin:6px 0;padding:0;display:grid;gap:8px;text-align:left}.eb-l li{padding-left:26px;position:relative;font-size:14.5px}.eb-l li:before{content:"";position:absolute;left:4px;top:7px;width:9px;height:9px;border-radius:50%;background:var(--info)}.eb.bpo .eb-l li:before{background:var(--mei)}
+.eb-a{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:8px}.eb-a .btn{min-height:44px;display:inline-flex;align-items:center;text-decoration:none}
 </style>
 </head>
 <body>
@@ -268,7 +286,7 @@ ul.lst{margin:6px 0 10px;padding-left:20px;display:grid;gap:4px}
 <section id="app" class="hidden">
   <header><div class="topo">
     <div class="marca"><div class="selo">CP</div><div><b>Portal Contábil</b><span>CPUSIS</span></div></div>
-    <nav class="nav" aria-label="Seções"><button type="button" data-t="central" class="hidden" id="navCentral">Central</button><button type="button" data-t="painel">Painel</button><button type="button" data-t="clientes">Clientes</button><button type="button" data-t="servidores" class="hidden" id="navSrv">Servidores</button><button type="button" data-t="financeiro" class="hidden" id="navFin">Financeiro</button><button type="button" data-t="calc" class="hidden" id="navCalc">Calculadoras</button><button type="button" data-t="acessos" class="hidden" id="navAcessos">Acessos</button><button type="button" data-t="cofre" class="hidden" id="navCofre">Cofre</button><button type="button" data-t="config" class="hidden" id="navCfg">Configurações</button></nav>
+    <nav class="nav" aria-label="Seções"><button type="button" data-t="inicio" id="navInicio">Início</button><button type="button" data-t="central" class="hidden" id="navCentral">Central</button><button type="button" data-t="painel">Painel</button><button type="button" data-t="clientes">Clientes</button><button type="button" data-t="servidores" class="hidden" id="navSrv">Servidores</button><button type="button" data-t="financeiro" class="hidden" id="navFin">BPO Financeiro</button><button type="button" data-t="calc" class="hidden" id="navCalc">Calculadoras</button><button type="button" data-t="acessos" class="hidden" id="navAcessos">Acessos</button><button type="button" data-t="cofre" class="hidden" id="navCofre">Cofre</button><button type="button" data-t="config" class="hidden" id="navCfg">Configurações</button></nav>
     <span class="quem" id="quem"></span>
     <button class="btn sec" id="bSenha" type="button" title="Trocar a minha senha">Minha senha</button>
     <button class="btn sec" id="bSair" type="button">Sair</button>
@@ -438,8 +456,7 @@ function iniciar() {
     if (!trocar && typeof guiaAuto === 'function') guiaAuto();
     if (typeof carregarAvisosRtc === 'function') setTimeout(carregarAvisosRtc, 400);
     if (trocar && typeof trocarSenha === 'function') setTimeout(function () { trocarSenha(true); }, 50);
-    if (d.empresa) { if ((d.unidades || []).length === 1 && d.unidades[0].meses.length) abrir(d.unidades[0]); else if ((d.unidades || []).length) telaLista(); else telaFinCliente(d.empresa.contabilidade, d.empresa.cliente, ''); }
-    else if (cp) telaCentral(); else if (mod('painel')) telaPainel(); else if (mod('clientes')) telaLista(); else if (mod('calculadora')) telaCalculadoras(); else if (mod('usuarios')) telaAcessos(); else telaFinanceiro();
+    telaInicio();   // depois do login: escolhe Fiscal, RH ou BPO Financeiro
   };
   // abre na hora com o que já foi carregado nesta sessão e atualiza por baixo
   var guardado = null; try { var g = JSON.parse(sessionStorage.getItem('portal_dados') || 'null'); if (g && g.token === TOKEN) guardado = g.d; } catch (e) {}
@@ -457,8 +474,69 @@ if (MODO_WEB) chamar('portalAparencia').then(function (ap) {
   try { localStorage.setItem('farol_aparencia', JSON.stringify(ap)); } catch (e) {}
   if (JSON.stringify(ap) !== JSON.stringify(APARENCIA_ATUAL)) aplicarAparencia(ap);
 }).catch(function () {});
-document.querySelector('.nav').addEventListener('click', function (ev) { var b = ev.target.closest('button'); if (!b || !DADOS) return; if (b.dataset.t === 'central') telaCentral(); else if (b.dataset.t === 'painel') telaPainel(); else if (b.dataset.t === 'config') telaConfig(); else if (b.dataset.t === 'servidores') telaServidores(); else if (b.dataset.t === 'calc') telaCalculadoras(); else if (b.dataset.t === 'acessos') telaAcessos(); else if (b.dataset.t === 'cofre') telaCofre(); else if (b.dataset.t === 'financeiro') { if (DADOS.empresa) telaFinCliente(DADOS.empresa.contabilidade, DADOS.empresa.cliente, ''); else telaFinanceiro(); } else telaLista(); });
+document.querySelector('.nav').addEventListener('click', function (ev) { var b = ev.target.closest('button'); if (!b || !DADOS) return; if (b.dataset.t === 'inicio') telaInicio(); else if (b.dataset.t === 'central') telaCentral(); else if (b.dataset.t === 'painel') telaPainel(); else if (b.dataset.t === 'config') telaConfig(); else if (b.dataset.t === 'servidores') telaServidores(); else if (b.dataset.t === 'calc') telaCalculadoras(); else if (b.dataset.t === 'acessos') telaAcessos(); else if (b.dataset.t === 'cofre') telaCofre(); else if (b.dataset.t === 'financeiro') { if (DADOS.empresa) telaFinCliente(DADOS.empresa.contabilidade, DADOS.empresa.cliente, ''); else telaFinanceiro(); } else telaLista(); });
 function marcarNav(t) { document.querySelectorAll('.nav button').forEach(function (b) { if (b.dataset.t === t) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }); }
+
+/* ---------------- tela inicial: 3 módulos (Fiscal · RH · BPO Financeiro) — desde portal 1.45 ---------------- */
+// RH ainda não foi liberado para nenhum login; BPO Financeiro segue o módulo 'bpo' do login
+function podeRH() { return false; }
+function podeBPO() { return mod('bpo'); }
+function telaInicio() {
+  marcarNav('inicio'); ATUAL = null; RESUMO = null;
+  var d = DADOS || {}, h = new Date().getHours();
+  var ola = (h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite') + (d.nome ? ', ' + String(d.nome).split(' ')[0] : '');
+  var onde = d.empresa ? (d.empresa.cliente || '') : (NOME_PERFIL[d.perfil] || '');
+  var bolha = function (id, cls, titulo, linha1, linha2, livre, icone) {
+    return '<button type="button" class="ini-b ' + cls + '" id="' + id + '">' +
+      (livre ? '' : '<span class="ini-tag">Em breve</span>') +
+      '<span class="ini-ic" aria-hidden="true">' + icone + '</span>' +
+      '<span class="ini-t">' + titulo + '</span><span class="ini-s">' + linha1 + '<br>' + linha2 + '</span></button>';
+  };
+  var svg = function (p) { return '<svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + p + '</svg>'; };
+  $('tela').innerHTML = '<div class="ini">' +
+    '<p class="ini-ola">' + esc(ola) + '</p><h1>Para onde você quer ir?</h1>' + (onde ? '<p class="sub">' + esc(onde) + '</p>' : '') +
+    '<div class="ini-g">' +
+    bolha('iniFiscal', 'fis', 'Fiscal', 'Notas, vendas', 'e impostos', true, svg('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/>')) +
+    bolha('iniRH', 'rh', 'RH', 'Gestão de horários', 'e colaboradores', podeRH(), svg('<circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.6-3 2.8-4.8 5.5-4.8s4.9 1.8 5.5 4.8"/><circle cx="17.5" cy="15.5" r="4"/><path d="M17.5 13.5v2l1.3 1"/>')) +
+    bolha('iniBPO', 'bpo', 'BPO Financeiro', 'Gestão financeira', 'e conciliações', podeBPO(), svg('<path d="M4 19V9M10 19V5M16 19v-7M22 19H2"/>')) +
+    '</div></div>';
+  $('iniFiscal').onclick = entrarFiscal;
+  $('iniRH').onclick = function () { telaEmBreve('rh'); };   // o módulo RH ainda está em construção: por enquanto todos veem o aviso
+  $('iniBPO').onclick = function () { if (podeBPO()) entrarFinanceiro(); else telaEmBreve('bpo'); };
+}
+function entrarFiscal() {
+  var d = DADOS, cp = d.perfil === 'admin' || d.perfil === 'cpusis' || (!d.perfil && d.admin);
+  if (d.empresa) {
+    if ((d.unidades || []).length === 1 && d.unidades[0].meses.length) abrir(d.unidades[0]);
+    else if ((d.unidades || []).length) telaLista();
+    else { marcarNav(''); $('tela').innerHTML = '<div class="card vazio">Ainda não há notas fiscais da sua empresa no portal. Assim que o sistema enviar os XML, o resumo fiscal aparece aqui.</div>'; }
+  }
+  else if (cp) telaCentral(); else if (mod('painel')) telaPainel(); else if (mod('clientes')) telaLista(); else if (mod('calculadora')) telaCalculadoras(); else if (mod('usuarios')) telaAcessos();
+  else { marcarNav(''); $('tela').innerHTML = '<div class="card vazio">Seu login ainda não tem acesso à parte fiscal. Fale com a CPUSIS.</div>'; }
+}
+function entrarFinanceiro() {
+  if (DADOS.empresa) telaFinCliente(DADOS.empresa.contabilidade, DADOS.empresa.cliente, ''); else telaFinanceiro();
+}
+var EM_BREVE = {
+  rh: { cls: 'rh', titulo: 'RH — Gestão de horários e colaboradores',
+    itens: ['Ponto pelo celular, tablet ou computador, com reconhecimento facial', 'Cadastro dos colaboradores e das escalas de trabalho', 'Atrasos, faltas, justificativas e banco de horas', 'Fechamento do mês pronto para a folha da contabilidade'] },
+  bpo: { cls: 'bpo', titulo: 'BPO Financeiro — Gestão financeira e conciliações',
+    itens: ['Contas a pagar e a receber organizadas por categoria', 'Conciliação dos extratos bancários e das taxas de cartão', 'DRE e fluxo de caixa do mês', 'Acompanhamento semanal de um operador da CPUSIS'] }
+};
+function telaEmBreve(qual) {
+  var m = EM_BREVE[qual]; marcarNav('');
+  var zap = 'https://wa.me/5568999626799?text=' + encodeURIComponent('Olá! Quero saber mais sobre o ' + m.titulo.split(' — ')[0] + ' do Farol Contábil.');
+  $('tela').innerHTML = '<div class="eb ' + m.cls + '" role="status">' +
+    '<span class="eb-ic" aria-hidden="true"><svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>' +
+    '<p class="eb-tag">Em breve no Farol Contábil</p>' +
+    '<h1>' + esc(m.titulo) + '</h1>' +
+    '<p class="eb-msg">Esta funcionalidade está na fase final de preparação e <b>logo logo será liberada</b> para o seu acesso. Avisaremos assim que estiver disponível.</p>' +
+    '<ul class="eb-l">' + m.itens.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>' +
+    '<div class="eb-a"><button type="button" class="btn" id="ebVoltar">Voltar ao início</button>' +
+    '<a class="btn sec" href="' + zap + '" target="_blank" rel="noopener">Quero saber mais pelo WhatsApp</a></div>' +
+    '</div>';
+  $('ebVoltar').onclick = telaInicio;
+}
 
 /* ---------------- tela 1: clientes ---------------- */
 var SEL = {};   // clientes marcados para baixar (índice em DADOS.unidades)
@@ -3190,7 +3268,7 @@ function guiaAuto() {
   }
 
   /* ---------------- calculadoras (SN e LP) ---------------- */
-  window.VERSAO_PORTAL = '1.44';
+  window.VERSAO_PORTAL = '1.45';
   window.BASE_CALC = /(^|\.)github\.io$|^farol\.test$/.test(location.hostname) ? 'calc/' : 'https://cpusiscode.github.io/FAROL.CONTABIL/calc/';
   var CALC_SEL = null;
   function quadro(regime, id) {
