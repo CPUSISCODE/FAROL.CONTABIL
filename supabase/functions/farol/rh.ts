@@ -333,6 +333,7 @@ export function criarRh(ctx: Ctx) {
     const c = d?.config || {};
     const config = {
       endereco: txt(d?.endereco ?? e.config?.endereco, 300),
+      inicio_ponto: /^\d{4}-\d{2}-\d{2}$/.test(String(c.inicio_ponto ?? e.config?.inicio_ponto ?? '')) ? String(c.inicio_ponto ?? e.config?.inicio_ponto) : '',
       tolerancia_min: Math.max(0, Math.min(10, Number(c.tolerancia_min ?? 5))),
       exige_rosto: c.exige_rosto !== false, permite_pin: c.permite_pin !== false,
       geocerca: c.geocerca && isFinite(+c.geocerca.lat) && isFinite(+c.geocerca.lng) ? { lat: +c.geocerca.lat, lng: +c.geocerca.lng, raio_m: Math.max(30, Math.min(2000, +c.geocerca.raio_m || 100)) } : null,
@@ -410,6 +411,48 @@ export function criarRh(ctx: Ctx) {
       return { id: c.id, nome: c.nome, cargo: c.cargo, escala: escala?.nome || '', ...r };
     });
     return { segunda: seg, domingo: dom, hoje: hoje(), regra, coletivas: Object.fromEntries(coletivas), feriados: Object.fromEntries(feriados), colaboradores: lista };
+  }
+
+  // escala e folgas do mês inteiro: dia a dia, quem trabalha (e o horário) e quem folga, mais a situação das folgas de cada semana
+  async function portalRhMes(token: unknown, empresaId: unknown, mes: unknown) {
+    await cpusis(token);
+    const e = await empresa(empresaId);
+    const m = /^\d{4}-\d{2}$/.test(String(mes)) ? String(mes) : hoje().slice(0, 7);
+    const ini = m + '-01', fim = addDias(addDias(ini, 32).slice(0, 7) + '-01', -1);
+    const s0 = segundaDe(ini), s1 = addDias(segundaDe(fim), 6);       // semanas inteiras que tocam o mês
+    const [{ data: col, error: e1 }, { data: esc, error: e2 }, dias] = await Promise.all([
+      db.from('rh_colaboradores').select('id, nome, cargo, escala_id, admissao, demissao, ativo').eq('empresa_id', e.id).order('nome'),
+      db.from('rh_escalas').select('*').eq('empresa_id', e.id),
+      diasSemExpediente(e.id, s0, s1),
+    ]);
+    erroDb(e1); erroDb(e2);
+    const ativos = (col || []).filter((c: any) => c.ativo || (c.demissao && c.demissao >= ini));
+    const ids = ativos.map((c: any) => c.id);
+    const { data: marc, error: e3 } = ids.length ? await db.from('rh_marcacoes').select('colaborador_id, data_hora').in('colaborador_id', ids)
+      .gte('data_hora', s0 + 'T05:00:00Z').lt('data_hora', addDias(s1, 1) + 'T05:00:00Z') : { data: [], error: null };
+    erroDb(e3);
+    const { data: aj } = ids.length ? await db.from('rh_ajustes').select('colaborador_id, data').in('colaborador_id', ids).eq('tipo', 'folga').eq('status', 'aprovado').gte('data', s0).lte('data', s1) : { data: [] };
+    const coletivas = new Map<string, string>(), feriados = new Map<string, string>(), idDia: Record<string, number> = {};
+    dias.forEach((d: any) => { if (d.tipo === 'folga_coletiva') { coletivas.set(d.data, d.nome); if (d.empresa_id) idDia[d.data] = d.id; } else feriados.set(d.data, d.nome); });
+    const ip = String(e.config?.inicio_ponto || ''), h = /^\d{4}-\d{2}-\d{2}$/.test(ip) && ip <= hoje() ? hoje() : '0000-00-00';
+    const lista = ativos.map((c: any) => {
+      const trabalhou = new Set<string>(), comp = new Set<string>();
+      (marc || []).forEach((x: any) => { if (x.colaborador_id === c.id) trabalhou.add(new Date(Date.parse(x.data_hora) - 5 * 3600e3).toISOString().slice(0, 10)); });
+      (aj || []).forEach((x: any) => { if (x.colaborador_id === c.id) comp.add(x.data); });
+      const escala = (esc || []).find((x: any) => x.id === c.escala_id);
+      const out: Record<string, any> = {}, semanas: any[] = [];
+      for (let seg = s0; seg <= s1; seg = addDias(seg, 7)) {
+        const r = apurarFolgasSemana({ segunda: seg, escala, trabalhou, coletivas, feriados, compensatorias: comp, hoje: h, folgasMin: escala?.regime_especial ? 0 : regraJornada(seg).folgasSem });
+        semanas.push({ segunda: seg, status: r.status, msg: r.msg, devidas: r.devidas, gozadas: r.gozadas, faltam: r.faltam });
+        r.dias.forEach((d) => {
+          const p = diaPrevisto(escala, d.data);
+          const fora = (c.admissao && d.data < c.admissao) || (c.demissao && d.data > c.demissao);
+          out[d.data] = { s: fora ? 'fora' : d.situacao, p: p.trabalha, h: p.trabalha ? (p.e1 || '') + '–' + (p.s2 || p.s1 || '') : '' };
+        });
+      }
+      return { id: c.id, nome: c.nome, cargo: c.cargo, escala_id: c.escala_id, escala: escala?.nome || '', dias: out, semanas };
+    });
+    return { mes: m, inicio: ini, fim, semanaIni: s0, semanaFim: s1, hoje: hoje(), inicioPonto: ip, projecao: h === '0000-00-00', coletivas: Object.fromEntries(coletivas), coletivasId: idDia, feriados: Object.fromEntries(feriados), colaboradores: lista };
   }
 
   async function portalRhSalvarEscala(token: unknown, empresaId: unknown, x: any) {
@@ -519,5 +562,5 @@ export function criarRh(ctx: Ctx) {
     return true;
   }
 
-  return { portalRhEmpresas, portalRhAtivarEmpresa, portalRhEmpresa, portalRhConsultarCnpj, portalRhFeriados, portalRhSalvarFeriado, portalRhExcluirFeriado, portalRhFolgasSemana, portalRhSalvarEmpresa, portalRhSalvarEscala, portalRhSalvarColaborador, portalRhNovaSenha, portalRhDesligar, portalRhReativar };
+  return { portalRhEmpresas, portalRhAtivarEmpresa, portalRhEmpresa, portalRhConsultarCnpj, portalRhFeriados, portalRhSalvarFeriado, portalRhExcluirFeriado, portalRhFolgasSemana, portalRhMes, portalRhSalvarEmpresa, portalRhSalvarEscala, portalRhSalvarColaborador, portalRhNovaSenha, portalRhDesligar, portalRhReativar };
 }
