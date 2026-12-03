@@ -40,7 +40,7 @@ var CONFIG = {
   GUARDAR_DIAS: 10, GUARDAR_SEMANAS: 0, GUARDAR_MESES: 0   // no máximo 10 dias (um backup por dia; mais velhos que 10 dias são apagados)
 };
 
-var VERSAO = '1.33';
+var VERSAO = '1.34';
 var PASTA_PORTAL = '_PORTAL_DADOS';   // resumos fiscais (JSON) e versão do agente
 var MESES = ['JANEIRO','FEVEREIRO','MARCO','ABRIL','MAIO','JUNHO','JULHO','AGOSTO','SETEMBRO','OUTUBRO','NOVEMBRO','DEZEMBRO'];
 var MESES_TXT = ['JANEIRO','FEVEREIRO','MARÇO','ABRIL','MAIO','JUNHO','JULHO','AGOSTO','SETEMBRO','OUTUBRO','NOVEMBRO','DEZEMBRO'];
@@ -50,14 +50,14 @@ var MESES_TXT = ['JANEIRO','FEVEREIRO','MARÇO','ABRIL','MAIO','JUNHO','JULHO','
 // Abrir o endereço no navegador = Portal dos Contadores
 // Se existir o arquivo _PORTAL_DADOS/portal/Portal.html no Drive, ele é usado (atualiza o portal sem mexer aqui).
 // Cores, nomes e logo vêm da aba "Aparência" da planilha do painel.
+// 1.34: o endereço /exec não entrega mais o portal (o código só sai do servidor depois do login).
+// Quem abrir este endereço é levado para a página de entrada oficial.
+var PORTAL_OFICIAL = 'https://cpusiscode.github.io/FAROL.CONTABIL/';
 function doGet() {
   marcarPublicada_();
-  var html = null;
-  try { html = portalHtml_(); } catch (e) { }
-  if (!html) html = HtmlService.createHtmlOutputFromFile('Portal').getContent();
   var ap = aparencia_();
-  html = html.replace('/*__APARENCIA__*/', 'var APARENCIA = ' + JSON.stringify(ap).replace(/</g, '\\u003c') + ';');
-  return HtmlService.createHtmlOutput(html)
+  return HtmlService.createHtmlOutput('<p style="font:16px system-ui;padding:24px">O ' + (ap.nome || 'Farol Contábil').replace(/[<>&]/g, '') +
+      ' agora fica em <a href="' + PORTAL_OFICIAL + '" target="_top">' + PORTAL_OFICIAL + '</a>.</p>')
     .setTitle(ap.nome || 'Portal Contábil')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
@@ -169,6 +169,8 @@ function doPost(e) {
       r = registrar_(req);
     } else if (req.acao === 'agente') {
       r = versaoAgente_(req);
+    } else if (req.acao === 'robo') {
+      r = versaoRobo_(req);
     } else if (req.acao === 'manuais') {
       r = listarMeses_(req);
     } else if (req.acao === 'baixarParte') {
@@ -469,6 +471,18 @@ function versaoAgente_(req) {
   if (!m) return { ok: true };
   if (!versaoMaior_(m[1], String(req.versao || '0'))) return { ok: true, versao: m[1] };
   return { ok: true, versao: m[1], conteudo: Utilities.base64Encode(bytes) };
+}
+// 1.34: arquivos do Robô do Avante (antes o agente baixava direto do GitHub, que agora é privado)
+function versaoRobo_(req) {
+  var pasta = existente_(existente_(pastaRaiz_(), PASTA_PORTAL), 'robo');
+  if (!pasta) return { ok: true };
+  var pega = function (n) { var it = pasta.getFilesByName(n); while (it.hasNext()) { var f = it.next(); if (!f.isTrashed()) return f.getBlob().getBytes(); } return null; };
+  var js = pega('robo.js'), ps = pega('rodar.ps1');
+  if (!js || !ps) return { ok: true };
+  var m = Utilities.newBlob(js).getDataAsString('UTF-8').match(/const VERSAO = '([\d.]+)'/);
+  if (!m) return { ok: true };
+  if (!versaoMaior_(m[1], String(req.versao || '0'))) return { ok: true, versao: m[1] };
+  return { ok: true, versao: m[1], roboJs: Utilities.base64Encode(js), rodarPs1: Utilities.base64Encode(ps) };
 }
 function versaoMaior_(a, b) {
   var x = a.split('.').map(Number), y = b.split('.').map(Number);
@@ -1543,7 +1557,7 @@ function portalSalvarServidor(token, s) {
      3) agente:   troca _PORTAL_DADOS/agente/lcxml.ps1 no Drive (os agentes baixam sozinhos na próxima execução).
    Tudo fica registrado na aba "Atualizações" da planilha.
    ====================================================================== */
-var GITHUB_RAW = 'https://raw.githubusercontent.com/CPUSISCODE/farol.contabil/main/';
+var GITHUB_RAW = 'https://raw.githubusercontent.com/CPUSISCODE/FAROL.CONTABIL/main/';
 
 /* Rodar UMA VEZ pelo editor depois de colar este código. Faz tudo:
    guarda as senhas nas Propriedades, cria as abas, conserta o Painel, liga a verificação a cada 15 min
@@ -1598,6 +1612,17 @@ function ATUALIZAR_AGORA() {
         logAtualizacao_('portal', '', v.portal, 'OK');
       } catch (e) { logAtualizacao_('portal', '', v.portal, 'ERRO: ' + e.message); }
     }
+    // 2b) Robô do Avante: guarda robo.js e rodar.ps1 no Drive; o agente do PC do robô pega pela ação 'robo'
+    if (v.robo && props.getProperty('INST_ROBO') !== String(v.robo)) {
+      try {
+        var rj = baixarGit_('robo-avante/robo.js'), rp = baixarGit_('robo-avante/rodar.ps1');
+        if (rj.getDataAsString('UTF-8').indexOf("const VERSAO = '" + v.robo + "'") < 0) throw new Error('robo.js do GitHub não é a versão ' + v.robo);
+        trocarArquivoDrive_(pastaPortal_('robo'), 'robo.js', rj, 'application/octet-stream');
+        trocarArquivoDrive_(pastaPortal_('robo'), 'rodar.ps1', rp, 'application/octet-stream');
+        props.setProperty('INST_ROBO', String(v.robo)); feito.robo = v.robo;
+        logAtualizacao_('robo', '', v.robo, 'OK (o PC do robô pega na próxima execução)');
+      } catch (e) { logAtualizacao_('robo', '', v.robo, 'ERRO: ' + e.message); }
+    }
     // 3a) agente em teste só para as máquinas do piloto
     var pil = v.agentePiloto || null, marcaPil = pil ? JSON.stringify(pil) : '';
     if (props.getProperty('INST_PILOTO') !== marcaPil) {
@@ -1629,7 +1654,10 @@ function ATUALIZAR_AGORA() {
 }
 
 function baixarGit_(caminho) {
-  var r = UrlFetchApp.fetch(GITHUB_RAW + caminho + '?t=' + Date.now(), { muteHttpExceptions: true, headers: { 'Cache-Control': 'no-cache' } });
+  // repositório privado: chave só de leitura em Propriedades do script > GITHUB_TOKEN (colocada pelo José)
+  var h = { 'Cache-Control': 'no-cache' }, tk = PropertiesService.getScriptProperties().getProperty('GITHUB_TOKEN');
+  if (tk) h.Authorization = 'token ' + tk;
+  var r = UrlFetchApp.fetch(GITHUB_RAW + caminho + '?t=' + Date.now(), { muteHttpExceptions: true, headers: h });
   if (r.getResponseCode() !== 200) throw new Error('GitHub ' + caminho + ': HTTP ' + r.getResponseCode());
   return r.getBlob();
 }

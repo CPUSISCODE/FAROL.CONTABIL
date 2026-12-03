@@ -512,6 +512,9 @@ function iniciar() {
   Promise.all([chamar('portalDados', TOKEN), prefsCarregar()]).then(function (x) { mostrar(x[0]); })
     .catch(function (e) { $('tela').innerHTML = '<div class="card erro">' + esc(e.message) + '</div>'; });
 }
+// entrada pela página de login pública (vitrine): ela entrega o portal já com a chave da sessão (só na memória)
+/*__BOOT__*/
+if (window.__FAROL_BOOT && window.__FAROL_BOOT.token) (function (b) { window.__FAROL_BOOT = null; guardarToken(b.token); TROCAR_SENHA = !!b.trocarSenha; setTimeout(iniciar, 0); })(window.__FAROL_BOOT);
 // aberto pelo GitHub: busca a aparência atual (não guarda nada no navegador)
 if (MODO_WEB) chamar('portalAparencia').then(function (ap) {
   if (JSON.stringify(ap) !== JSON.stringify(APARENCIA_ATUAL)) aplicarAparencia(ap);
@@ -4242,10 +4245,33 @@ function guiaAuto() {
 
   /* ---------------- calculadoras (SN e LP) ---------------- */
   window.VERSAO_PORTAL = '1.58';
-  window.BASE_CALC = /(^|\.)github\.io$|^farol\.test$/.test(location.hostname) ? 'calc/' : 'https://cpusiscode.github.io/FAROL.CONTABIL/calc/';
-  var CALC_SEL = null;
+  // as calculadoras vêm do servidor só depois do login (o código não fica publicado em lugar nenhum)
+  var CALC_SEL = null, CALC_URL = {};
+  window.portalArquivo = function (nome) { return chamar('portalApp', TOKEN, nome).then(function (r) { return r.texto; }); };
+  function calcUrl(regime) {
+    if (!CALC_URL[regime]) CALC_URL[regime] = portalArquivo('calc/' + regime + '.html').then(function (h) {
+      var base = '<base href="' + new URL('calc/', location.href).href + '">';
+      h = /<head[^>]*>/i.test(h) ? h.replace(/<head[^>]*>/i, function (m) { return m + base; }) : base + h;
+      return URL.createObjectURL(new Blob([h], { type: 'text/html' }));
+    }).catch(function (e) {
+      CALC_URL[regime] = null;
+      // transição: enquanto o portal antigo (GitHub Pages) ainda existir, abre a calculadora de lá
+      if (/^\/FAROL\.CONTABIL\//i.test(location.pathname) && /Portal em atualização/.test(e.message)) return 'calc/' + regime + '.html?v=' + (window.VERSAO_PORTAL || '');
+      throw e;
+    });
+    return CALC_URL[regime];
+  }
+  function calcLigar() {
+    document.querySelectorAll('iframe.calc-quadro[data-calc]:not([src])').forEach(function (f) {
+      f.setAttribute('src', 'about:blank');
+      calcUrl(f.getAttribute('data-calc')).then(function (u) { f.src = u; }).catch(function (e) {
+        var m = document.createElement('p'); m.className = 'aviso bad'; m.textContent = 'Não deu para abrir a calculadora: ' + e.message; f.parentNode.insertBefore(m, f);
+      });
+    });
+  }
   function quadro(regime, id) {
-    return '<div class="calc-moldura"><iframe class="calc-quadro" id="' + id + '" scrolling="no" title="Calculadora ' + (regime === 'sn' ? 'Simples Nacional' : 'Lucro Presumido') + '" src="' + BASE_CALC + regime + '.html?v=' + encodeURIComponent((window.VERSAO_PORTAL || '') + '') + '"></iframe></div>';
+    setTimeout(calcLigar, 0);
+    return '<div class="calc-moldura"><iframe class="calc-quadro" id="' + id + '" scrolling="no" data-calc="' + regime + '" title="Calculadora ' + (regime === 'sn' ? 'Simples Nacional' : 'Lucro Presumido') + '"></iframe></div>';
   }
   window.addEventListener('message', function (ev) {
     if (ev.origin !== location.origin || !ev.data) return;
@@ -4498,7 +4524,14 @@ function guiaAuto() {
   // motor das calculadoras (mesmas regras de GUIA-SN / GUIA-LP) e base NCM do banco
   function carregarMotor() {
     if (window.FAROL_MOTOR) return Promise.resolve(window.FAROL_MOTOR);
-    return new Promise(function (ok, erro) { var s = document.createElement('script'); s.src = (window.BASE_CALC || 'calc/') + 'motor.js?v=' + (window.VERSAO_PORTAL || ''); s.onload = function () { window.FAROL_MOTOR ? ok(window.FAROL_MOTOR) : erro(new Error('motor')); }; s.onerror = function () { erro(new Error('não consegui carregar as regras das calculadoras')); }; document.head.appendChild(s); });
+    return portalArquivo('calc/motor.js').catch(function (e) {
+      if (!/Portal em atualização/.test(e.message)) throw e;   // transição: motor do GitHub Pages enquanto existir
+      return fetch('calc/motor.js?v=' + (window.VERSAO_PORTAL || '')).then(function (r) { if (!r.ok) throw e; return r.text(); });
+    }).then(function (js) {
+      var s = document.createElement('script'); s.textContent = js; document.head.appendChild(s); s.remove();
+      if (!window.FAROL_MOTOR) throw new Error('não consegui carregar as regras das calculadoras');
+      return window.FAROL_MOTOR;
+    });
   }
   window.carregarBaseNcm = function () {
     var cache = window.BASE_NCM_MEM || null;   // só na memória desta aba

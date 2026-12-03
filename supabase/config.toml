@@ -1,0 +1,8 @@
+# Mínimo para o GitHub Actions publicar as funções (publicar.yml). O banco é configurado pelo painel do Supabase.
+project_id = "cidvuirvojpsmukfxpll"
+
+[functions.farol]
+verify_jwt = false
+
+[functions.rtc]
+verify_jwt = false

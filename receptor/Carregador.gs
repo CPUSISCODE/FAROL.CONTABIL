@@ -8,8 +8,9 @@
  * guarda uma cópia no Drive (_PORTAL_DADOS/receptor) e passa a usar na hora — mesma URL /exec,
  * sem "Nova implantação". Se o GitHub estiver fora do ar, continua com a última cópia boa do Drive.
  * As senhas ficam em Configurações do projeto > Propriedades do script (SENHA e SENHA_BACKUP).
+ * Repositório privado (dez/2026): a chave de leitura do GitHub fica na mesma tela, propriedade GITHUB_TOKEN.
  */
-var FAROL_GIT = 'https://raw.githubusercontent.com/CPUSISCODE/farol.contabil/main/';
+var FAROL_GIT = 'https://raw.githubusercontent.com/CPUSISCODE/FAROL.CONTABIL/main/';
 var FAROL_RAIZ_ID = '1VXlk5Ungt-qFSFNbqCiwPrZtk1ksbK2V';   // ARQUIVOS FISCAIS CONTABEIS
 var FAROL_EXPORTA = ['doGet', 'doPost', 'INSTALAR_FAROL', 'ATUALIZAR_AGORA', 'TESTAR_E_AUTORIZAR', 'CORRIGIR_PAINEL', 'REFAZER_PAINEL'];
 var FAROL_APP = null;
@@ -82,7 +83,10 @@ function farolAtualizarReceptor_(forcar) {
 
 /* ---------- utilidades do carregador ---------- */
 function farolBaixar_(caminho) {
-  var r = UrlFetchApp.fetch(FAROL_GIT + caminho + '?t=' + Date.now(), { muteHttpExceptions: true, headers: { 'Cache-Control': 'no-cache' } });
+  // repositório privado: chave só de leitura em Configurações do projeto > Propriedades do script > GITHUB_TOKEN
+  var h = { 'Cache-Control': 'no-cache' }, tk = PropertiesService.getScriptProperties().getProperty('GITHUB_TOKEN');
+  if (tk) h.Authorization = 'token ' + tk;
+  var r = UrlFetchApp.fetch(FAROL_GIT + caminho + '?t=' + Date.now(), { muteHttpExceptions: true, headers: h });
   if (r.getResponseCode() !== 200) throw new Error('GitHub ' + caminho + ': HTTP ' + r.getResponseCode());
   return r.getBlob();
 }

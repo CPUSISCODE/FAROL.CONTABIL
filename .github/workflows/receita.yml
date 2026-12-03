@@ -18,17 +18,24 @@ jobs:
   atualizar:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      mudou: ${{ steps.pub.outputs.mudou }}
     steps:
       - uses: actions/checkout@v4
       - name: Baixar a calculadora oficial da Receita e as calculadoras da CPUSIS
+        env:
+          LEITURA: ${{ secrets.LEITURA_GITHUB }}   # chave só de leitura (GUIA-SN e GUIA-LP são privados)
         run: |
           git clone --depth 1 https://github.com/ReceitaFederal/calculadora-rtc-regime-regular /tmp/receita
-          git clone --depth 1 https://github.com/CPUSISCODE/GUIA-SN /tmp/guia-sn
-          git clone --depth 1 https://github.com/CPUSISCODE/GUIA-LP /tmp/guia-lp
+          if [ -n "$LEITURA" ]; then G="https://x-access-token:${LEITURA}@github.com"; else G="https://github.com"; fi
+          git clone --depth 1 "$G/CPUSISCODE/GUIA-SN" /tmp/guia-sn
+          git clone --depth 1 "$G/CPUSISCODE/GUIA-LP" /tmp/guia-lp
       - name: Montar as regras e comparar com as anteriores
         run: python3 ferramentas/atualizar_receita.py /tmp/receita /tmp/guia-sn /tmp/guia-lp
       - name: Publicar se mudou
+        id: pub
         run: |
+          echo "mudou=0" >> "$GITHUB_OUTPUT"
           git config user.name "Farol · robô da Receita"
           git config user.email "farol-robo@users.noreply.github.com"
           git add calc dados
@@ -38,3 +45,10 @@ jobs:
           git commit -q -m "$MSG"
           git pull -q --rebase origin main
           git push -q origin HEAD:main
+          echo "mudou=1" >> "$GITHUB_OUTPUT"
+  # regras novas: publica a função (as calculadoras vão dentro dela; o portal não fica mais no GitHub Pages)
+  publicar:
+    needs: atualizar
+    if: needs.atualizar.outputs.mudou == '1'
+    uses: ./.github/workflows/publicar.yml
+    secrets: inherit

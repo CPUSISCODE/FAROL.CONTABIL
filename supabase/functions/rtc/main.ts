@@ -4,6 +4,7 @@
 //   POST {acao:'confirmar', token}      -> (agendado de madrugada) confere na calculadora oficial as notas que o
 //        agente marcou com divergência e testa se o NCM pode usar o cClassTrib. Poucas chamadas por noite, espaçadas.
 import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
+import { NOVIDADES_LOCAL } from './novidades_gerado.ts';
 
 const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
 const API = 'https://piloto-cbs.tributos.gov.br/servico/calculadora-consumo/api/calculadora';
@@ -164,9 +165,14 @@ async function tela(req: any) {
 // é renovada e o banco cruza os NCMs que mudaram com o que cada cliente vende (rtc_impacto) para o portal avisar.
 const NOVIDADES = 'https://raw.githubusercontent.com/CPUSISCODE/FAROL.CONTABIL/main/dados/rtc_novidades.json';
 async function processarNovidades() {
-  const r = await fetch(NOVIDADES + '?t=' + Date.now(), { headers: { 'Cache-Control': 'no-cache' } });
-  if (!r.ok) return { ok: false, erro: 'GitHub respondeu ' + r.status };
-  const lista: any[] = (await r.json()).novidades || [];
+  // vem junto com a função (o repositório é privado); o endereço do GitHub só vale enquanto a cópia não existir
+  let fonte: any = NOVIDADES_LOCAL;
+  if (!fonte) {
+    const r = await fetch(NOVIDADES + '?t=' + Date.now(), { headers: { 'Cache-Control': 'no-cache' } });
+    if (!r.ok) return { ok: false, erro: 'GitHub respondeu ' + r.status };
+    fonte = await r.json();
+  }
+  const lista: any[] = fonte.novidades || [];
   const feitas: string[] = [];
   for (const n of lista.slice(-5)) {
     const { data: ja } = await db.from('rtc_novidades').select('id, processada_em').eq('id', n.id).maybeSingle();

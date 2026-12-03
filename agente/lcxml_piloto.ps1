@@ -30,7 +30,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$VERSAO = '2.11'
+$VERSAO = '2.12'
 $BASE = $PSScriptRoot
 if (-not $Config) { $Config = Join-Path $BASE 'config.json' }
 $PASTA_LOG = Join-Path $BASE 'logs'
@@ -851,7 +851,7 @@ function Formatar-Doc([string]$d) {
 }
 
 # 2.7: se este processador está dentro da pasta do Robô do Avante (C:\FarolRobo\processador), mantém o robô atualizado.
-# Lê a versão publicada em versao.json ("robo") no GitHub da CPUSIS; baixa robo.js e rodar.ps1, confere a sintaxe com o
+# 2.12: pede ao receptor (ação 'robo') a versão nova de robo.js e rodar.ps1 (o GitHub da CPUSIS agora é privado); confere a sintaxe com o
 # node do próprio robô e só então troca (guarda a anterior em .anterior). Nunca mexe em config.json, segredo.bin ou estado.
 function Atualizar-Robo {
   try {
@@ -859,13 +859,14 @@ function Atualizar-Robo {
     $js = Join-Path $dir 'robo.js'; $node = Join-Path $dir 'node\node.exe'
     if (-not (Test-Path $js) -or -not (Test-Path $node)) { return }
     $atual = '0.0'; $m = [regex]::Match([IO.File]::ReadAllText($js), "const VERSAO = '([0-9.]+)'"); if ($m.Success) { $atual = $m.Groups[1].Value }
-    $base = 'https://raw.githubusercontent.com/CPUSISCODE/FAROL.CONTABIL/main/'
-    $v = Invoke-RestMethod -Uri ($base + 'versao.json') -TimeoutSec 30
-    if (-not $v.robo -or ([version]$v.robo -le [version]$atual)) { return }
+    $r = Chamar-Receptor @{ acao = 'robo'; versao = $atual; maquina = $env:COMPUTERNAME }
+    if (-not $r.versao -or -not $r.roboJs -or -not $r.rodarPs1 -or ([version]$r.versao -le [version]$atual)) { return }
+    $v = @{ robo = $r.versao }
     Log ('Robô do Avante: atualizando ' + $atual + ' -> ' + $v.robo)
     $tmp = Join-Path $env:TEMP ('farol_robo_' + [guid]::NewGuid().ToString('N')); New-Item -ItemType Directory $tmp | Out-Null
     try {
-      foreach ($a in 'robo.js', 'rodar.ps1') { Invoke-WebRequest -Uri ($base + 'robo-avante/' + $a) -OutFile (Join-Path $tmp $a) -UseBasicParsing -TimeoutSec 60 }
+      [IO.File]::WriteAllBytes((Join-Path $tmp 'robo.js'), [Convert]::FromBase64String($r.roboJs))
+      [IO.File]::WriteAllBytes((Join-Path $tmp 'rodar.ps1'), [Convert]::FromBase64String($r.rodarPs1))
       $novo = [IO.File]::ReadAllText((Join-Path $tmp 'robo.js'))
       if ($novo -notmatch ("const VERSAO = '" + [regex]::Escape($v.robo) + "'")) { throw 'versão do arquivo baixado não confere' }
       & $node --check (Join-Path $tmp 'robo.js') 2>&1 | Out-Null; if ($LASTEXITCODE -ne 0) { throw 'robo.js novo com erro de sintaxe' }

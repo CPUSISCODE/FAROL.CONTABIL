@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net https://cdnjs.cloudflare.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; connect-src 'self' https://cidvuirvojpsmukfxpll.supabase.co https://script.google.com https://script.googleusercontent.com; frame-src 'self' blob:; worker-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<title>Farol Contábil</title>
+<!--
+  Farol Contábil — página de entrada (pública).
+  Aqui só existe a tela de login. O portal, as calculadoras e as regras ficam no servidor
+  e só são entregues a quem entra com login e senha válidos. Nada é guardado no navegador.
+  © Cem Por Um Sistemas (CPUSIS) — Epitaciolândia/AC. Todos os direitos reservados.
+-->
+<style>
+:root{--brand:#0f6b55;--ink:#14201c;--sub:#5b6b66;--bg:#f4f7f6;--card:#fff;--line:#dbe4e1;--bad:#b3261e}
+@media (prefers-color-scheme:dark){:root{--brand:#4cc29c;--ink:#e6efec;--sub:#9fb1ab;--bg:#0f1513;--card:#17201d;--line:#2a3733;--bad:#ff8a80}}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--bg);color:var(--ink);font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:20px}
+.caixa{width:100%;max-width:380px;background:var(--card);border:1px solid var(--line);border-radius:14px;padding:26px 24px;display:grid;gap:14px}
+.marca{display:flex;gap:12px;align-items:center;margin-bottom:6px}
+.marca img{width:46px;height:46px;border-radius:10px;object-fit:contain}
+.marca b{display:block;font-size:19px}
+.marca span{color:var(--sub);font-size:13px}
+label{display:grid;gap:5px;font-size:14px;color:var(--sub)}
+input{font:inherit;color:var(--ink);background:transparent;border:1px solid var(--line);border-radius:9px;padding:10px 12px}
+input:focus{outline:2px solid var(--brand);outline-offset:1px;border-color:transparent}
+button{font:inherit;font-weight:600;border:0;border-radius:9px;padding:11px;background:var(--brand);color:#fff;cursor:pointer}
+@media (prefers-color-scheme:dark){button{color:#0b1512}}
+button:disabled{opacity:.6;cursor:progress}
+.erro{color:var(--bad);font-size:14px;min-height:1em}
+.nota{color:var(--sub);font-size:12px;margin:0;text-align:center}
+</style>
+</head>
+<body>
+<form class="caixa" id="f" autocomplete="on">
+  <div class="marca"><img src="img/cpusis_farol.png" alt=""><div><b id="nome">Farol Contábil</b><span id="sub">Cem Por Um Sistemas</span></div></div>
+  <label for="lg">Login<input id="lg" type="text" autocomplete="username" required></label>
+  <label for="sn">Senha<input id="sn" type="password" autocomplete="current-password" required></label>
+  <button id="b" type="submit">Entrar</button>
+  <div class="erro" id="e" role="alert"></div>
+  <p class="nota" id="sup"></p>
+</form>
+<script>
+(function () {
+  var API = 'https://cidvuirvojpsmukfxpll.supabase.co/functions/v1/farol';
+  var $ = function (id) { return document.getElementById(id); };
+  var AP = null;
+  function chamar(fn, args) {
+    return fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ acao: 'portal', fn: fn, args: args || [] }) })
+      .catch(function () { throw new Error('Sem conexão com o servidor. Confira a internet e tente de novo.'); })
+      .then(function (r) { if (!r.ok) throw new Error('Servidor respondeu ' + r.status + '. Tente de novo.'); return r.json(); })
+      .then(function (j) { if (j && j.ok) return j.r; throw new Error(String((j && j.erro) || 'Erro desconhecido').replace(/^Exception:\s*/, '')); });
+  }
+  var json = function (o) { return JSON.stringify(o).replace(/</g, '\\u003c'); };
+  chamar('portalAparencia').then(function (ap) {
+    AP = ap || null;
+    if (ap && ap.nome) { $('nome').textContent = ap.nome; document.title = ap.nome; }
+    if (ap && ap.suporte) $('sup').textContent = 'Suporte: ' + ap.suporte;
+  }).catch(function () {});
+  $('f').addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    $('b').disabled = true; $('e').textContent = '';
+    chamar('portalLogin', [$('lg').value, $('sn').value]).then(function (r) {
+      if (!r || !r.ok) throw new Error((r && r.erro) || 'Login ou senha inválidos.');
+      $('sn').value = ''; $('b').textContent = 'Abrindo o portal…';
+      return chamar('portalApp', [r.token, 'index.html']).then(function (a) {
+        var html = String(a.texto)
+          .replace('/*__APARENCIA__*/', function () { return 'var APARENCIA = ' + json(AP) + ';'; })
+          .replace('/*__BOOT__*/', function () { return 'window.__FAROL_BOOT = ' + json({ token: r.token, trocarSenha: !!r.trocarSenha }) + ';'; });
+        document.open(); document.write(html); document.close();
+      });
+    }).catch(function (e) { $('b').disabled = false; $('b').textContent = 'Entrar'; $('e').textContent = e.message; });
+  });
+})();
+</script>
+</body>
+</html>

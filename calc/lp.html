@@ -2990,7 +2990,7 @@ document.getElementById('auditTemplateBtn').addEventListener('click', function(e
   'use strict';
   var C = window.FAROL_CALC || {}, SN = C.regime === 'SN', pref = SN ? 'sn' : 'lp';
   var API = 'https://cidvuirvojpsmukfxpll.supabase.co/functions/v1/farol';
-  var LOGO = new URL('../img/cpusis_logo.jpg', location.href).href;
+  var LOGO = new URL('../img/cpusis_logo.jpg', document.baseURI).href;   // dentro do portal o endereço base vem no <base>
   var $ = function (id) { return document.getElementById(id); };
   var EMBUTIDA = window.parent !== window;
   function token() {

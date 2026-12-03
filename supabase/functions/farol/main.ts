@@ -17,6 +17,7 @@ import { criarCofre } from './cofre.ts';
 import { criarRh } from './rh.ts';
 import { criarPonto } from './ponto.ts';
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { APP, APP_VERSAO } from './app_gerado.ts';
 
 const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
 const SENHA = Deno.env.get('RECEPTOR_SENHA') || '';
@@ -766,11 +767,29 @@ async function portalPrefSalvar(token: unknown, escopo: unknown, alvo: unknown, 
   return true;
 }
 
+// Código do portal: fica no servidor e só vai para o navegador de quem fez login (o repositório é privado).
+const APP_CACHE = new Map<string, string>();
+const APP_ARQS = ['index.html', 'calc/sn.html', 'calc/lp.html', 'calc/motor.js'];
+async function appTexto(nome: string): Promise<string> {
+  const c = APP_CACHE.get(nome); if (c != null) return c;
+  const b64 = APP[nome]; if (!b64) throw new Error('Portal em atualização. Tente de novo em alguns minutos.');
+  const bin = Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0));
+  const txt = await new Response(new Blob([bin]).stream().pipeThrough(new DecompressionStream('gzip'))).text();
+  APP_CACHE.set(nome, txt); return txt;
+}
+async function portalApp(token: unknown, nome: unknown) {
+  const s = await sessao(token);
+  const n = String(nome || 'index.html');
+  if (!APP_ARQS.includes(n)) throw new Error('Arquivo inválido.');
+  if (n === 'index.html') await logAcesso(s.login, 'portal_app', APP_VERSAO);
+  return { versao: APP_VERSAO, texto: await appTexto(n) };
+}
+
 const NATIVAS: Record<string, (...a: any[]) => Promise<unknown>> = {
   portalAparencia, portalDados, portalResumo, portalIndicadores, portalIndicadoresLote, portalSair, portalEu, portalTrocarSenha, portalNcmBase,
   portalUsuarios, portalSalvarUsuario, portalExcluirUsuario, portalSessoes, portalDerrubarSessoes, portalAuditoria, portalAdmin,
   ...FIN_FUNCOES, portalFinLoginEmpresa, ...COFRE, portalRoboStatus, portalRoboIgnorar, portalPendConcluir, portalPendReabrir, portalClientesAtivos, portalClienteAtivo, portalDuplicados,
-  ...RH, portalSpedContador, portalSpedContadorSalvar, portalPrefs, portalPrefSalvar,
+  ...RH, portalSpedContador, portalSpedContadorSalvar, portalPrefs, portalPrefSalvar, portalApp,
 };
 const REPASSE = new Set(['portalArquivo', 'portalParte', 'portalCriarContabilidade', 'portalCriarCliente', 'portalSalvarRegime', 'portalServidores', 'portalSalvarServidor', 'portalUnificar', 'portalComando']);
 
