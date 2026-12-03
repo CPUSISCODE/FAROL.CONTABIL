@@ -202,9 +202,18 @@ export function cpfValido(c: string): boolean {
   const dv = (n: number) => { let s = 0; for (let i = 0; i < n; i++) s += Number(d[i]) * (n + 1 - i); const r = (s * 10) % 11; return r === 10 ? 0 : r; };
   return dv(9) === Number(d[9]) && dv(10) === Number(d[10]);
 }
+// senha inicial: 5 letras, 1 caractere especial e 2 números (ex.: kmrta@47); o colaborador troca no primeiro acesso
 function senhaTemporaria(): string {
-  const a = 'abcdefghjkmnpqrstuvwxyz', n = '23456789', b = new Uint8Array(8); crypto.getRandomValues(b);
-  return Array.from(b).map((x, i) => (i < 5 ? a[x % a.length] : n[x % n.length])).join('');
+  const a = 'abcdefghjkmnpqrstuvwxyz', n = '23456789', e = '@.#', b = new Uint8Array(8); crypto.getRandomValues(b);
+  return Array.from(b).map((x, i) => (i < 5 ? a[x % a.length] : i === 5 ? e[x % e.length] : n[x % n.length])).join('');
+}
+// senha que o colaborador escolhe: pelo menos 6 caracteres, com letra, número e um caractere especial (@ . # ! $ etc.)
+export function senhaValida(s: string): string | null {
+  if (String(s || '').length < 6) return 'A senha precisa de pelo menos 6 caracteres.';
+  if (!/[A-Za-zÀ-ÿ]/.test(s)) return 'A senha precisa de pelo menos uma letra.';
+  if (!/\d/.test(s)) return 'A senha precisa de pelo menos um número.';
+  if (!/[^A-Za-zÀ-ÿ0-9\s]/.test(s)) return 'A senha precisa de um caractere especial, como @ . # ! ou $.';
+  return null;
 }
 const dataOk = (d: unknown) => d == null || d === '' || /^\d{4}-\d{2}-\d{2}$/.test(String(d));
 const txt = (s: unknown, n = 200) => String(s ?? '').trim().slice(0, n);
@@ -264,7 +273,22 @@ export function criarRh(ctx: Ctx) {
     return { ...e, ...upd };
   }
 
-  const limpaColab = (c: any) => { const { senha_hash, pin_hash, ...r } = c; return { ...r, tem_senha: !!senha_hash, tem_pin: !!pin_hash }; };
+  const limpaColab = (c: any) => { const { senha_hash, pin_hash, ...r } = c; return { ...r, nome_completo: [c.nome, c.sobrenome].filter(Boolean).join(' '), tem_senha: !!senha_hash, tem_pin: !!pin_hash }; };
+  // CBO: busca pelo código (números) ou por palavras do nome da ocupação
+  async function portalRhCbo(token: unknown, q: unknown) {
+    await cpusis(token);
+    const t = String(q || '').trim(), dig = t.replace(/\D/g, '');
+    let qb = db.from('rh_cbo').select('codigo, titulo');
+    if (dig && dig.length === t.replace(/[\s.\-]/g, '').length) qb = qb.like('codigo', dig + '%');
+    else normal(t).split(/\s+/).filter((w) => w.length > 1).slice(0, 4).forEach((w) => { qb = qb.like('titulo_n', '%' + w + '%'); });
+    const { data, error } = await qb.order('titulo').limit(30); erroDb(error);
+    return data || [];
+  }
+  async function titulosCbo(cods: string[]) {
+    const u = Array.from(new Set(cods.filter(Boolean))); if (!u.length) return {} as Record<string, string>;
+    const { data } = await db.from('rh_cbo').select('codigo, titulo').in('codigo', u);
+    return Object.fromEntries((data || []).map((x: any) => [x.codigo, x.titulo]));
+  }
 
   // empresas no RH + clientes do portal que ainda podem entrar
   async function portalRhEmpresas(token: unknown) {
@@ -322,7 +346,8 @@ export function criarRh(ctx: Ctx) {
     ]);
     erroDb(e1); erroDb(e2);
     const escalas = (esc || []).map((x: any) => ({ ...x, analise: validarEscala(x) }));
-    return { empresa: e, escalas, colaboradores: (col || []).map(limpaColab), modelos: MODELOS, regra: regraJornada(hoje()), regraEscalas: regraJornada(refEscalas()), fases: FASES, hoje: hoje() };
+    const tit = await titulosCbo((col || []).map((c: any) => c.cbo));
+    return { empresa: e, escalas, colaboradores: (col || []).map((c: any) => ({ ...limpaColab(c), cbo_titulo: tit[c.cbo] || '' })), modelos: MODELOS, regra: regraJornada(hoje()), regraEscalas: regraJornada(refEscalas()), fases: FASES, hoje: hoje() };
   }
 
   async function portalRhSalvarEmpresa(token: unknown, id: unknown, d: any) {
@@ -421,7 +446,7 @@ export function criarRh(ctx: Ctx) {
     const ini = m + '-01', fim = addDias(addDias(ini, 32).slice(0, 7) + '-01', -1);
     const s0 = segundaDe(ini), s1 = addDias(segundaDe(fim), 6);       // semanas inteiras que tocam o mês
     const [{ data: col, error: e1 }, { data: esc, error: e2 }, dias] = await Promise.all([
-      db.from('rh_colaboradores').select('id, nome, cargo, escala_id, admissao, demissao, ativo').eq('empresa_id', e.id).order('nome'),
+      db.from('rh_colaboradores').select('id, nome, sobrenome, cargo, escala_id, admissao, demissao, inicio_ponto, ativo').eq('empresa_id', e.id).order('nome'),
       db.from('rh_escalas').select('*').eq('empresa_id', e.id),
       diasSemExpediente(e.id, s0, s1),
     ]);
@@ -434,7 +459,9 @@ export function criarRh(ctx: Ctx) {
     const { data: aj } = ids.length ? await db.from('rh_ajustes').select('colaborador_id, data').in('colaborador_id', ids).eq('tipo', 'folga').eq('status', 'aprovado').gte('data', s0).lte('data', s1) : { data: [] };
     const coletivas = new Map<string, string>(), feriados = new Map<string, string>(), idDia: Record<string, number> = {};
     dias.forEach((d: any) => { if (d.tipo === 'folga_coletiva') { coletivas.set(d.data, d.nome); if (d.empresa_id) idDia[d.data] = d.id; } else feriados.set(d.data, d.nome); });
-    const ip = String(e.config?.inicio_ponto || ''), h = /^\d{4}-\d{2}-\d{2}$/.test(ip) && ip <= hoje() ? hoje() : '0000-00-00';
+    const ip = String(e.config?.inicio_ponto || '');
+    // até o início do ponto (do colaborador ou, sem ele, da empresa) o mês é projeção da escala
+    const hojeDe = (c: any) => { const i = String(c.inicio_ponto || ip || ''); return /^\d{4}-\d{2}-\d{2}$/.test(i) && i <= hoje() ? hoje() : '0000-00-00'; };
     const lista = ativos.map((c: any) => {
       const trabalhou = new Set<string>(), comp = new Set<string>();
       (marc || []).forEach((x: any) => { if (x.colaborador_id === c.id) trabalhou.add(new Date(Date.parse(x.data_hora) - 5 * 3600e3).toISOString().slice(0, 10)); });
@@ -442,7 +469,7 @@ export function criarRh(ctx: Ctx) {
       const escala = (esc || []).find((x: any) => x.id === c.escala_id);
       const out: Record<string, any> = {}, semanas: any[] = [];
       for (let seg = s0; seg <= s1; seg = addDias(seg, 7)) {
-        const r = apurarFolgasSemana({ segunda: seg, escala, trabalhou, coletivas, feriados, compensatorias: comp, hoje: h, folgasMin: escala?.regime_especial ? 0 : regraJornada(seg).folgasSem });
+        const r = apurarFolgasSemana({ segunda: seg, escala, trabalhou, coletivas, feriados, compensatorias: comp, hoje: hojeDe(c), folgasMin: escala?.regime_especial ? 0 : regraJornada(seg).folgasSem });
         semanas.push({ segunda: seg, status: r.status, msg: r.msg, devidas: r.devidas, gozadas: r.gozadas, faltam: r.faltam });
         r.dias.forEach((d) => {
           const p = diaPrevisto(escala, d.data);
@@ -450,9 +477,9 @@ export function criarRh(ctx: Ctx) {
           out[d.data] = { s: fora ? 'fora' : d.situacao, p: p.trabalha, h: p.trabalha ? (p.e1 || '') + '–' + (p.s2 || p.s1 || '') : '' };
         });
       }
-      return { id: c.id, nome: c.nome, cargo: c.cargo, escala_id: c.escala_id, escala: escala?.nome || '', dias: out, semanas };
+      return { id: c.id, nome: [c.nome, c.sobrenome].filter(Boolean).join(' '), cargo: c.cargo, escala_id: c.escala_id, escala: escala?.nome || '', inicioPonto: c.inicio_ponto || ip, dias: out, semanas };
     });
-    return { mes: m, inicio: ini, fim, semanaIni: s0, semanaFim: s1, hoje: hoje(), inicioPonto: ip, projecao: h === '0000-00-00', coletivas: Object.fromEntries(coletivas), coletivasId: idDia, feriados: Object.fromEntries(feriados), colaboradores: lista };
+    return { mes: m, inicio: ini, fim, semanaIni: s0, semanaFim: s1, hoje: hoje(), inicioPonto: ip, projecao: ativos.every((c: any) => hojeDe(c) === '0000-00-00'), coletivas: Object.fromEntries(coletivas), coletivasId: idDia, feriados: Object.fromEntries(feriados), colaboradores: lista };
   }
 
   async function portalRhSalvarEscala(token: unknown, empresaId: unknown, x: any) {
@@ -486,17 +513,24 @@ export function criarRh(ctx: Ctx) {
   async function portalRhSalvarColaborador(token: unknown, empresaId: unknown, x: any) {
     const s = await cpusis(token);
     const e = await empresa(empresaId);
-    const nome = txt(x?.nome, 120), cpf = soDig(x?.cpf);
-    if (nome.length < 3) throw new Error('Informe o nome completo.');
+    const nome = txt(x?.nome, 60), sobrenome = txt(x?.sobrenome, 100), cpf = soDig(x?.cpf);
+    if (nome.length < 2) throw new Error('Informe o nome.');
+    if (!sobrenome) throw new Error('Informe o sobrenome.');
     if (!cpfValido(cpf)) throw new Error('CPF inválido.');
-    if (!dataOk(x?.admissao) || !dataOk(x?.demissao)) throw new Error('Data inválida (use o calendário).');
+    if (!dataOk(x?.admissao) || !dataOk(x?.demissao) || !dataOk(x?.inicio_ponto)) throw new Error('Data inválida (use o calendário).');
+    if (!x?.admissao) throw new Error('Informe a data do registro em carteira.');
+    if (x?.inicio_ponto && x.inicio_ponto < x.admissao) throw new Error('O início do ponto não pode ser antes do registro em carteira.');
+    const cbo = soDig(x?.cbo);
+    if (!cbo) throw new Error('Escolha o cargo pela lista do CBO (código ou nome da função).');
+    { const { data: k } = await db.from('rh_cbo').select('codigo').eq('codigo', cbo).maybeSingle(); if (!k) throw new Error('Código CBO não encontrado na tabela oficial.'); }
+    const acesso = x?.acesso_ponto !== false;
     const pis = soDig(x?.pis);
     if (pis && pis.length !== 11) throw new Error('PIS/NIS com 11 números, ou deixe em branco.');
     let escala_id: number | null = Number(x?.escala_id) || null;
     if (escala_id) { const { data: es } = await db.from('rh_escalas').select('empresa_id').eq('id', escala_id).maybeSingle(); if (!es || es.empresa_id !== e.id) throw new Error('Escala inválida.'); }
     const ap = (Array.isArray(x?.aparelhos) ? x.aparelhos : []).filter((a: string) => ['celular', 'tablet', 'pc'].includes(a));
     const linha: any = {
-      empresa_id: e.id, nome, cpf, pis, cargo: txt(x?.cargo, 80), admissao: x?.admissao || null, celular: soDig(x?.celular).slice(0, 13), email: txt(x?.email, 120).toLowerCase(),
+      empresa_id: e.id, nome, sobrenome, cpf, pis, cbo, cargo: txt(x?.cargo, 80), admissao: x?.admissao || null, inicio_ponto: x?.inicio_ponto || null, acesso_ponto: acesso, celular: soDig(x?.celular).slice(0, 13), email: txt(x?.email, 120).toLowerCase(),
       escala_id, aparelhos: ap.length ? ap : ['celular'], so_no_local: x?.so_no_local !== false, externo: !!x?.externo, atualizado_em: new Date().toISOString(),
     };
     if (x?.biometria === 'recusou') linha.biometria = 'recusou';
@@ -505,22 +539,22 @@ export function criarRh(ctx: Ctx) {
       const { data: atual } = await db.from('rh_colaboradores').select('empresa_id, biometria, login').eq('id', id).maybeSingle();
       if (!atual || atual.empresa_id !== e.id) throw new Error('Colaborador não encontrado.');
       if (x?.biometria === 'pendente' && atual.biometria === 'recusou') linha.biometria = 'pendente';
-      // cadastrado antes sem CPF (dados de teste ou importados): ao completar o CPF, ganha o login e a senha inicial
-      if (!atual.login) { senha = senhaTemporaria(); linha.login = await loginLivre(cpf); linha.senha_hash = await ctx.novoHash(senha); linha.trocar_senha = true; }
+      // ganhou acesso ao ponto (ou foi cadastrado antes sem CPF): login = CPF e senha inicial; perdeu o acesso: login e senha apagados
+      if (acesso && !atual.login) { senha = senhaTemporaria(); linha.login = await loginLivre(cpf); linha.senha_hash = await ctx.novoHash(senha); linha.trocar_senha = true; }
+      if (!acesso && atual.login) { linha.login = null; linha.senha_hash = ''; linha.trocar_senha = true; }
       const { error } = await db.from('rh_colaboradores').update(linha).eq('id', id);
       if (error && /duplicate|unique/i.test(error.message)) throw new Error('Já existe um colaborador com este CPF nesta empresa.');
       erroDb(error);
     } else {
-      senha = senhaTemporaria();
-      linha.login = await loginLivre(cpf);
-      linha.senha_hash = await ctx.novoHash(senha); linha.trocar_senha = true;
+      if (acesso) { senha = senhaTemporaria(); linha.login = await loginLivre(cpf); linha.senha_hash = await ctx.novoHash(senha); linha.trocar_senha = true; }
       const { data, error } = await db.from('rh_colaboradores').insert(linha).select('id, login').single();
       if (error && /rh_colaboradores_empresa_id_cpf_key|duplicate key.*cpf/i.test(error.message)) throw new Error('Já existe um colaborador com este CPF nesta empresa.');
       erroDb(error); id = data!.id;
     }
-    await logAcesso(s.login, 'rh-colaborador', e.cliente + ' · ' + nome);
+    await logAcesso(s.login, 'rh-colaborador', e.cliente + ' · ' + nome + ' ' + sobrenome);
     const { data: c } = await db.from('rh_colaboradores').select('*').eq('id', id).single();
-    return { colaborador: limpaColab(c), senha };
+    const tit = await titulosCbo([c.cbo]);
+    return { colaborador: { ...limpaColab(c), cbo_titulo: tit[c.cbo] || '' }, senha };
   }
   // login do app de ponto: o CPF; se o mesmo CPF já trabalha em outra empresa do portal, CPF + sufixo
   async function loginLivre(cpf: string) {
@@ -536,6 +570,7 @@ export function criarRh(ctx: Ctx) {
     const s = await cpusis(token);
     const { data: c } = await db.from('rh_colaboradores').select('id, nome, login, empresa_id').eq('id', Number(colabId)).maybeSingle();
     if (!c) throw new Error('Colaborador não encontrado.');
+    if (!c.login) throw new Error('Este colaborador não tem acesso ao ponto. Marque "Tem acesso ao app de ponto" e salve.');
     const senha = senhaTemporaria();
     erroDb((await db.from('rh_colaboradores').update({ senha_hash: await ctx.novoHash(senha), trocar_senha: true, atualizado_em: new Date().toISOString() }).eq('id', c.id)).error);
     await logAcesso(s.login, 'rh-senha', c.nome);
@@ -562,5 +597,5 @@ export function criarRh(ctx: Ctx) {
     return true;
   }
 
-  return { portalRhEmpresas, portalRhAtivarEmpresa, portalRhEmpresa, portalRhConsultarCnpj, portalRhFeriados, portalRhSalvarFeriado, portalRhExcluirFeriado, portalRhFolgasSemana, portalRhMes, portalRhSalvarEmpresa, portalRhSalvarEscala, portalRhSalvarColaborador, portalRhNovaSenha, portalRhDesligar, portalRhReativar };
+  return { portalRhEmpresas, portalRhAtivarEmpresa, portalRhEmpresa, portalRhConsultarCnpj, portalRhCbo, portalRhFeriados, portalRhSalvarFeriado, portalRhExcluirFeriado, portalRhFolgasSemana, portalRhMes, portalRhSalvarEmpresa, portalRhSalvarEscala, portalRhSalvarColaborador, portalRhNovaSenha, portalRhDesligar, portalRhReativar };
 }

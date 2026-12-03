@@ -11,6 +11,8 @@ export function fakeDb(tabelas: Record<string, any[]>) {
         lte(c: string, v: any) { linhas = linhas.filter((r) => String(r[c]) <= String(v)); return q; },
         lt(c: string, v: any) { linhas = linhas.filter((r) => String(r[c]) < String(v)); return q; },
         or(expr: string) { const id = Number(expr.split('empresa_id.eq.')[1]); linhas = linhas.filter((r) => r.empresa_id === null || r.empresa_id === id); return q; },
+        like(c: string, v: string) { const re = new RegExp('^' + v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/%/g, '.*') + '$'); linhas = linhas.filter((r) => re.test(String(r[c]))); return q; },
+        limit(n: number) { linhas = linhas.slice(0, n); return q; },
         range() { return q; }, single() { unico = true; return q; }, maybeSingle() { talvez = true; return q; },
         update(v: any) { upd = v; return q; }, delete() { del = true; return q; },
         insert(v: any) { ins = v; return q; }, upsert(v: any) { ins = v; return q; },
