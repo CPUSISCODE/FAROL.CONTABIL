@@ -129,7 +129,7 @@ export function validarEscala(e: any, dataRef = refEscalas()) {
 // OU folga compensatória aprovada. Se o colaborador bate ponto num dia de folga, a folga "fica devendo":
 // precisa sair outra na mesma semana; uma folga coletiva da empresa naquela semana já cobre.
 // Semana encerrada com folga faltando = folga não concedida (compensar ou pagar em dobro: Lei 605/1949, art. 9º; Súmula 146 do TST).
-const addDias = (iso: string, n: number) => { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+export const addDias = (iso: string, n: number) => { const d = new Date(iso + 'T12:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
 const diaSemana = (iso: string) => new Date(iso + 'T12:00:00Z').getUTCDay();
 export const segundaDe = (iso: string) => addDias(iso, -((diaSemana(iso) + 6) % 7));
 // o que a escala prevê para uma data
@@ -178,6 +178,46 @@ export function apurarFolgasSemana(p: { segunda: string; escala: any; trabalhou:
     : 'Folga não concedida na semana (' + faltam + '): compensar ou pagar em dobro (Lei 605/1949, art. 9º; Súmula 146 do TST).';
   return { segunda: p.segunda, domingo: addDias(p.segunda, 6), devidas, gozadas, faltam, status, msg, dias };
 }
+
+// ---------------------------------------------------------------- pendências do ponto (dia a dia)
+// Dia de trabalho previsto precisa das 4 batidas (entrada, saída e volta do intervalo, saída) — ou 2, se a escala não tem intervalo.
+// Batidas a menos ou nenhuma batida = pendência: o colaborador justifica (esquecimento, atestado, falta justificada) e o gestor aceita ou recusa.
+// Pendência não trava o fechamento: só fica registrada e aparece até ser resolvida.
+// Batidas efetivas = originais − desconsideradas (ajuste aprovado) + inclusões aprovadas. As originais nunca mudam.
+export const NOMES_BATIDA = ['Entrada', 'Saída para o intervalo', 'Volta do intervalo', 'Saída'];
+export type AjusteDia = { id?: number; protocolo?: string; tipo: string; status: string; data: string; data_fim?: string | null; hora?: string | null; marcacao_id?: number | null };
+export function apurarDiaPonto(p: { data: string; previsto: Dia; coletiva?: string; feriado?: string; batidas: { id: number; hora: string }[]; ajustes: AjusteDia[]; hoje: string }) {
+  const cobre = (a: AjusteDia) => a.data <= p.data && p.data <= (a.data_fim || a.data);
+  const aprov = p.ajustes.filter((a) => a.status === 'aprovado' && cobre(a));
+  const aguard = p.ajustes.filter((a) => a.status === 'pendente' && cobre(a));
+  const descons = new Set(aprov.filter((a) => a.tipo === 'desconsiderar').map((a) => a.marcacao_id));
+  const efetivas = [...p.batidas.filter((b) => !descons.has(b.id)).map((b) => ({ hora: b.hora, origem: 'original' as const, id: b.id })),
+    ...aprov.filter((a) => a.tipo === 'inclusao' && a.hora).map((a) => ({ hora: String(a.hora), origem: 'inclusao' as const, id: a.id }))]
+    .sort((a, b) => a.hora.localeCompare(b.hora));
+  const justificado = aprov.find((a) => ['atestado', 'abono', 'falta_justificada', 'folga', 'ferias'].includes(a.tipo));
+  const temIntervalo = !!(p.previsto.e2 && p.previsto.s2);
+  const esperadas = p.previsto.trabalha ? (temIntervalo ? 4 : 2) : 0;
+  let status: 'ok' | 'incompleto' | 'ausente' | 'justificado' | 'aguardando' | 'folga' | 'em_andamento' | 'futuro';
+  let msg = '';
+  if (p.data > p.hoje) status = 'futuro';
+  else if (justificado) { status = 'justificado'; msg = 'Justificado: ' + justificado.tipo.replace('_', ' ') + (justificado.protocolo ? ' (' + justificado.protocolo + ')' : '') + '.'; }
+  else if (!p.previsto.trabalha || p.coletiva) {
+    // folga, folga coletiva: só vira pendência se bateu e ficou ímpar (entrou e não saiu)
+    if (efetivas.length % 2 === 1 && p.data < p.hoje) { status = 'incompleto'; msg = 'Bateu ' + efetivas.length + ' vez(es) em dia de folga: falta a saída.'; }
+    else status = 'folga';
+  } else if (p.data === p.hoje) status = 'em_andamento';
+  else if (!efetivas.length) { status = p.feriado ? 'folga' : 'ausente'; msg = p.feriado ? '' : 'Não bateu o ponto. Justifique a ausência (atestado, falta justificada) ou informe as batidas esquecidas.'; }
+  else if (efetivas.length < esperadas || efetivas.length % 2 === 1) {
+    status = 'incompleto';
+    msg = 'Fez ' + efetivas.length + ' de ' + esperadas + ' batidas. Falta' + (esperadas - efetivas.length > 1 ? 'm' : '') + ': ' + NOMES_BATIDA.slice(0, esperadas).filter((_, i) => i >= efetivas.length).join(', ').toLowerCase() + '.';
+  } else status = 'ok';
+  if ((status === 'incompleto' || status === 'ausente') && aguard.length) { msg = 'Aguardando o gestor: ' + aguard.map((a) => a.protocolo || a.tipo).join(', ') + '. ' + msg; status = 'aguardando'; }
+  return { data: p.data, status, msg, esperadas, feitas: efetivas.length, efetivas, aguardando: aguard.map((a) => a.protocolo || '') };
+}
+export const PENDENTE = (s: string) => s === 'incompleto' || s === 'ausente' || s === 'aguardando';
+// dia "local" (Acre) e hora HH:MM de uma marcação
+export const diaLocal = (iso: string) => new Date(Date.parse(iso) - 5 * 3600e3).toISOString().slice(0, 10);
+export const horaLocal = (iso: string) => new Date(Date.parse(iso) - 5 * 3600e3).toISOString().slice(11, 16);
 
 const d5 = (e1: string, s1: string, e2: string, s2: string, quais: number[]): Dia[] =>
   [0, 1, 2, 3, 4, 5, 6].map((i) => (quais.includes(i) ? { trabalha: true, e1, s1, e2, s2 } : { trabalha: false }));
@@ -482,6 +522,101 @@ export function criarRh(ctx: Ctx) {
     return { mes: m, inicio: ini, fim, semanaIni: s0, semanaFim: s1, hoje: hoje(), inicioPonto: ip, projecao: ativos.every((c: any) => hojeDe(c) === '0000-00-00'), coletivas: Object.fromEntries(coletivas), coletivasId: idDia, feriados: Object.fromEntries(feriados), colaboradores: lista };
   }
 
+  // ---------- ponto: batidas, pendências e solicitações (gestor)
+  const TIPOS_AJ: Record<string, string> = { inclusao: 'Batida esquecida', desconsiderar: 'Desconsiderar batida', atestado: 'Atestado médico', falta_justificada: 'Falta justificada', abono: 'Abono', folga: 'Folga compensatória', ferias: 'Férias' };
+  async function portalRhPontoMes(token: unknown, empresaId: unknown, mes: unknown) {
+    await cpusis(token);
+    const e = await empresa(empresaId);
+    const m = /^\d{4}-\d{2}$/.test(String(mes)) ? String(mes) : hoje().slice(0, 7);
+    const de = m + '-01', ate = addDias(addDias(de, 32).slice(0, 7) + '-01', -1);
+    const [{ data: col }, { data: esc }, dias] = await Promise.all([
+      db.from('rh_colaboradores').select('id, nome, sobrenome, cargo, escala_id, admissao, demissao, inicio_ponto, ativo, login, biometria').eq('empresa_id', e.id).order('nome'),
+      db.from('rh_escalas').select('*').eq('empresa_id', e.id),
+      diasSemExpediente(e.id, de, ate),
+    ]);
+    const ids = (col || []).map((c: any) => c.id);
+    const [{ data: marc }, { data: aj }] = ids.length ? await Promise.all([
+      db.from('rh_marcacoes').select('id, colaborador_id, nsr, data_hora, metodo, origem, dist_m, rosto_score').in('colaborador_id', ids).gte('data_hora', de + 'T05:00:00Z').lt('data_hora', addDias(ate, 1) + 'T05:00:00Z').order('data_hora'),
+      db.from('rh_ajustes').select('*').in('colaborador_id', ids).gte('data', addDias(de, -31)).lte('data', ate),
+    ]) : [{ data: [] }, { data: [] }];
+    const ipE = String(e.config?.inicio_ponto || ''), h = hoje();
+    const lista = (col || []).filter((c: any) => c.ativo || (c.demissao && c.demissao >= de)).map((c: any) => {
+      const escala = (esc || []).find((x: any) => x.id === c.escala_id), ini = String(c.inicio_ponto || ipE || '');
+      const mm = (marc || []).filter((x: any) => x.colaborador_id === c.id), aa = (aj || []).filter((x: any) => x.colaborador_id === c.id);
+      const out: any[] = [];
+      for (let x = de; x <= ate; x = addDias(x, 1)) {
+        const fora = !ini || x < ini || (c.admissao && x < c.admissao) || (c.demissao && x > c.demissao);
+        const col2 = dias.find((f: any) => f.data === x && f.tipo === 'folga_coletiva'), fer = dias.find((f: any) => f.data === x && f.tipo !== 'folga_coletiva');
+        const batidas = mm.filter((b: any) => diaLocal(b.data_hora) === x).map((b: any) => ({ id: b.id, hora: horaLocal(b.data_hora), nsr: b.nsr, metodo: b.metodo, dist: b.dist_m }));
+        if (fora) { out.push({ data: x, status: 'fora', batidas }); continue; }
+        out.push({ ...apurarDiaPonto({ data: x, previsto: diaPrevisto(escala, x), coletiva: col2?.nome, feriado: fer?.nome, batidas, ajustes: aa, hoje: h }), batidas });
+      }
+      return { id: c.id, nome: [c.nome, c.sobrenome].filter(Boolean).join(' '), cargo: c.cargo, inicioPonto: ini, login: c.login, biometria: c.biometria, dias: out,
+        pendentes: out.filter((d) => PENDENTE(d.status)).length };
+    });
+    return { mes: m, inicio: de, fim: ate, hoje: h, colaboradores: lista };
+  }
+  async function portalRhSolicitacoes(token: unknown, empresaId: unknown, filtro: unknown) {
+    await cpusis(token);
+    const e = await empresa(empresaId);
+    let q = db.from('rh_ajustes').select('*').eq('empresa_id', e.id).order('criado_em', { ascending: false }).limit(300);
+    if (filtro === 'pendente') q = q.eq('status', 'pendente');
+    const { data, error } = await q; erroDb(error);
+    const { data: col } = await db.from('rh_colaboradores').select('id, nome, sobrenome').eq('empresa_id', e.id);
+    const nome = (id: number) => { const c = (col || []).find((x: any) => x.id === id); return c ? [c.nome, c.sobrenome].filter(Boolean).join(' ') : '?'; };
+    return (data || []).map((a: any) => ({ id: a.id, protocolo: a.protocolo, colaborador: nome(a.colaborador_id), colaborador_id: a.colaborador_id, tipo: a.tipo, tipoNome: TIPOS_AJ[a.tipo] || a.tipo,
+      data: a.data, data_fim: a.data_fim, hora: a.hora, motivo: a.motivo, anexo: a.anexo_nome || '', status: a.status, origem: a.origem, criado_em: a.criado_em,
+      decidido_por: a.decidido_por, decidido_em: a.decidido_em, observacao: a.observacao_gestor }));
+  }
+  async function ajusteDaEmpresa(id: unknown) {
+    const { data: a } = await db.from('rh_ajustes').select('*').eq('id', Number(id)).maybeSingle();
+    if (!a) throw new Error('Solicitação não encontrada.');
+    return a;
+  }
+  async function portalRhDecidir(token: unknown, id: unknown, aprovar: unknown, obs: unknown) {
+    const s = await cpusis(token);
+    const a = await ajusteDaEmpresa(id);
+    if (a.status !== 'pendente') throw new Error('Esta solicitação já foi decidida (' + a.status + ').');
+    const observacao = txt(obs, 500);
+    if (aprovar !== true && observacao.length < 5) throw new Error('Para recusar, escreva o motivo da recusa: ele fica no histórico e o colaborador vê.');
+    erroDb((await db.from('rh_ajustes').update({ status: aprovar === true ? 'aprovado' : 'recusado', decidido_por: s.login, decidido_em: new Date().toISOString(), observacao_gestor: observacao }).eq('id', a.id)).error);
+    await logAcesso(s.login, 'rh-ajuste', a.protocolo + ' ' + (aprovar === true ? 'aprovado' : 'recusado'));
+    return true;
+  }
+  // lançamento do próprio RH (ex.: atestado entregue em papel): fica registrado como pedido do gestor e já aprovado, com o histórico das duas etapas
+  async function portalRhLancarAjuste(token: unknown, empresaId: unknown, x: any) {
+    const s = await cpusis(token);
+    const e = await empresa(empresaId);
+    const tipo = String(x?.tipo || '');
+    if (!TIPOS_AJ[tipo]) throw new Error('Tipo inválido.');
+    const { data: c } = await db.from('rh_colaboradores').select('id, empresa_id').eq('id', Number(x?.colaborador_id)).maybeSingle();
+    if (!c || c.empresa_id !== e.id) throw new Error('Colaborador não encontrado.');
+    const data = String(x?.data || ''), fim = String(x?.data_fim || data), motivo = txt(x?.motivo, 500);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(data) || !/^\d{4}-\d{2}-\d{2}$/.test(fim) || fim < data) throw new Error('Datas inválidas.');
+    if (motivo.length < 5) throw new Error('Explique o motivo.');
+    if (tipo === 'inclusao' && !/^([01]\d|2[0-3]):[0-5]\d$/.test(String(x?.hora || ''))) throw new Error('Informe o horário (HH:MM).');
+    const linha: any = { empresa_id: e.id, colaborador_id: c.id, tipo, data, data_fim: ['atestado', 'falta_justificada', 'abono', 'ferias', 'folga'].includes(tipo) ? fim : null,
+      hora: tipo === 'inclusao' ? x.hora : null, motivo, origem: 'gestor', pedido_por: s.login, status: 'pendente', ip: '' };
+    const { data: r, error } = await db.from('rh_ajustes').insert(linha).select('id, protocolo').single(); erroDb(error);
+    erroDb((await db.from('rh_ajustes').update({ status: 'aprovado', decidido_por: s.login, decidido_em: new Date().toISOString(), observacao_gestor: 'Lançado pelo RH' }).eq('id', r!.id)).error);
+    await logAcesso(s.login, 'rh-ajuste', r!.protocolo + ' lançado pelo RH');
+    return { protocolo: r!.protocolo };
+  }
+  async function portalRhAnexo(token: unknown, id: unknown) {
+    await cpusis(token);
+    const a = await ajusteDaEmpresa(id);
+    if (!a.anexo) throw new Error('Esta solicitação não tem anexo.');
+    const { data, error } = await db.storage.from('rh-anexos').createSignedUrl(a.anexo, 300);
+    if (error) throw new Error('Não foi possível abrir o anexo: ' + error.message);
+    return { url: data!.signedUrl, nome: a.anexo_nome, tipo: a.anexo_tipo, sha256: a.anexo_hash };
+  }
+  async function portalRhHistorico(token: unknown, id: unknown) {
+    await cpusis(token);
+    const a = await ajusteDaEmpresa(id);
+    const { data } = await db.from('rh_ajustes_log').select('evento, por, em, detalhe').eq('ajuste_id', a.id).order('em');
+    return { protocolo: a.protocolo, eventos: data || [] };
+  }
+
   async function portalRhSalvarEscala(token: unknown, empresaId: unknown, x: any) {
     const s = await cpusis(token);
     const e = await empresa(empresaId);
@@ -597,5 +732,5 @@ export function criarRh(ctx: Ctx) {
     return true;
   }
 
-  return { portalRhEmpresas, portalRhAtivarEmpresa, portalRhEmpresa, portalRhConsultarCnpj, portalRhCbo, portalRhFeriados, portalRhSalvarFeriado, portalRhExcluirFeriado, portalRhFolgasSemana, portalRhMes, portalRhSalvarEmpresa, portalRhSalvarEscala, portalRhSalvarColaborador, portalRhNovaSenha, portalRhDesligar, portalRhReativar };
+  return { portalRhEmpresas, portalRhAtivarEmpresa, portalRhEmpresa, portalRhConsultarCnpj, portalRhCbo, portalRhPontoMes, portalRhSolicitacoes, portalRhDecidir, portalRhLancarAjuste, portalRhAnexo, portalRhHistorico, portalRhFeriados, portalRhSalvarFeriado, portalRhExcluirFeriado, portalRhFolgasSemana, portalRhMes, portalRhSalvarEmpresa, portalRhSalvarEscala, portalRhSalvarColaborador, portalRhNovaSenha, portalRhDesligar, portalRhReativar };
 }

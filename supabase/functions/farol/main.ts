@@ -15,6 +15,7 @@ import { createClient } from 'npm:@supabase/supabase-js@2.45.4';
 import { criarFin } from './fin.ts';
 import { criarCofre } from './cofre.ts';
 import { criarRh } from './rh.ts';
+import { criarPonto } from './ponto.ts';
 import { AsyncLocalStorage } from 'node:async_hooks';
 
 const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
@@ -666,6 +667,7 @@ function comModulo(fn: (...a: any[]) => Promise<unknown>) {
 }
 const COFRE = criarCofre({ db, sessao, perfilDe, logAcesso, todas, inativos, normal } as any);
 const RH = criarRh({ db, sessao, perfilDe, logAcesso, normal, novoHash, inativos } as any);
+const PONTO = criarPonto({ db, novoHash, confereSenha, logAcesso, ip: () => ipAtual() || '', agente: () => agenteAtual() || '' } as any);
 const FIN_FUNCOES: Record<string, (...a: any[]) => Promise<unknown>> = {};
 Object.entries(FIN.funcoes).forEach(([k, f]) => (FIN_FUNCOES[k] = k === 'portalFinPlano' ? f : comModulo(f)));
 
@@ -792,6 +794,7 @@ Deno.serve(async (r) => {
   try { req = JSON.parse(corpo); } catch { return json({ ok: false, erro: 'Pedido inválido.' }, 400); }
   try {
     if (req.acao === 'portal') return json(await CTX.run(ctx, () => portal(req)));
+    if (req.acao === 'ponto') return json(await CTX.run(ctx, () => PONTO.rodar(req)));
     if (req.acao === 'sync') return json(await sync(req));
     if (req.acao === 'robo') return json(await roboConfig(req));
     if (req.acao === 'whatsapp') return json(await FIN.whatsapp(req));
