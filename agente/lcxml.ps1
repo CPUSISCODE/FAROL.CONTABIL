@@ -30,7 +30,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$VERSAO = '2.10'
+$VERSAO = '2.11'
 $BASE = $PSScriptRoot
 if (-not $Config) { $Config = Join-Path $BASE 'config.json' }
 $PASTA_LOG = Join-Path $BASE 'logs'
@@ -1308,6 +1308,7 @@ function Enviar-Grande([string]$url, [string]$arq) {
 # 2.9: horário do envio escolhido no portal (Servidores > Horário do envio). Troca a hora da tarefa principal.
 function Ajustar-Horario([string]$h) {
   if ($h -notmatch '^([01]\d|2[0-3]):[0-5]\d$') { return }
+  $TAREFA = 'LC XML Contabilidade (CPUSIS)'   # 2.11: faltava o nome da tarefa (o horário do portal não era aplicado)
   try {
     if (Get-Command Get-ScheduledTask -ErrorAction SilentlyContinue) {
       $t = Get-ScheduledTask -TaskName $TAREFA -ErrorAction Stop
