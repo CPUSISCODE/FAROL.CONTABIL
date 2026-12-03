@@ -75,6 +75,11 @@ Liberado **só para a equipe CPUSIS** (perfis admin e cpusis); os demais veem a 
   11 h entre jornadas (art. 66), no máximo 10 h no dia, aviso acima de 8 h (exige acordo de compensação) e domingo no comércio (Lei 10.101/2000, art. 6º).
   6x1, 12x36 e outras distribuições só como **regime especial** com base legal (acordo/convenção). Divisores do salário-hora: 220 / 210 / 200.
 - **Rodízio de semanas (portal 1.50):** escala semanal pode ter de 2 a 8 semanas (A, B, C…) em `ciclo.semanas`, com a semana A começando na segunda-feira `ciclo.data_base`; a conferência vale para cada semana, o descanso de 11 h passa de uma semana para a outra e a regra dos domingos do comércio olha 3 semanas seguidas. Colaborador cadastrado sem CPF ("PENDENTE-xx") ganha login e senha ao completar o CPF.
+- **Folgas da semana (portal 1.51):** `apurarFolgasSemana` (rh.ts) conta, de segunda a domingo, as folgas devidas (as da escala; mínimo 2 desde 16/12/2026) e as gozadas:
+  dia sem batida que é folga da escala, dia de **folga coletiva** da empresa (empresa fechada) ou folga compensatória aprovada (`rh_ajustes` tipo `folga`). Quem bate ponto em dia de folga
+  fica com a folga pendente até folgar outro dia na mesma semana (uma folga coletiva naquela semana já cobre). Falta em dia de trabalho não vira folga.
+  Semana encerrada com folga faltando = "não concedida" (compensar ou pagar em dobro: Lei 605/1949, art. 9º; Súmula 146 do TST). Aba **Folgas da semana** e aba **Feriados e folgas coletivas**
+  (`rh_feriados.tipo`: `feriado` ou `folga_coletiva`; feriado nacional não pode virar folga coletiva, porque feriado não conta como folga da semana).
 - **Banco** (`20261203_0015_rh.sql`): `rh_empresas`, `rh_escalas`, `rh_colaboradores`, `rh_biometria` (só o vetor do rosto), `rh_marcacoes`
   (imutáveis por gatilho; NSR por empresa em `rh_nsr`; hash encadeado), `rh_ajustes` (tratamento de ponto), `rh_feriados` (nacionais 2026–2027), `rh_fechamentos`.
 - **Próximas etapas:** app de ponto do funcionário (celular/tablet/PC, rosto com prova de vida, GPS, comprovante PAdES), painel do dia,
