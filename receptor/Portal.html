@@ -285,6 +285,8 @@ dialog.rh-dlg{width:min(860px,calc(100vw - 24px))}.rh-dlg h2{margin:0}
 .rh-dias td,.rh-dias th{padding:6px 8px}.rh-dias input[type=time]{min-width:96px}.rh-dias input:disabled{opacity:.35}
 .rh-mods{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px}.rh-mod{display:grid;gap:4px;text-align:left;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px;cursor:pointer;font:inherit;color:var(--ink)}.rh-mod:hover{border-color:var(--info)}
 .rh-senha{display:grid;grid-template-columns:1fr 1fr;gap:12px}.rh-senha div{border:1px dashed var(--line);border-radius:10px;padding:12px;display:grid;gap:4px}.rh-senha b{font-size:20px}
+.rh-semtabs{display:flex;flex-wrap:wrap;gap:6px;align-items:center;border-bottom:1px solid var(--line)}.rh-semtabs .lnk{margin-left:10px}
+.rh-semrod{display:grid;grid-template-columns:22px minmax(0,1fr);gap:6px;align-items:center}.rh-semlet{font-weight:800;color:var(--info);text-align:center}
 .rh-form{display:grid;gap:12px}.rh-cnpj{display:flex;gap:8px}.rh-cnpj input{flex:1}
 </style>
 </head>
@@ -679,7 +681,7 @@ function rhAbaColab() {
     (r.escalas.length ? '' : '<div class="card rh-alerta">Cadastre pelo menos uma escala de trabalho antes dos colaboradores (aba Escalas).</div>') +
     (lista.length ? '<div class="tbl"><table><thead><tr><th>Nome</th><th>CPF</th><th>Cargo</th><th>Escala</th><th>Rosto</th><th>Login do ponto</th><th>Situação</th></tr></thead><tbody>' +
       lista.map(function (c) {
-        return '<tr class="cli" tabindex="0" data-id="' + c.id + '"><td><b>' + esc(c.nome) + '</b>' + (c.admissao ? '<span class="sub" style="display:block">admissão ' + esc(c.admissao.split('-').reverse().join('/')) + '</span>' : '') + '</td><td>' + esc(rhCpf(c.cpf)) +
+        return '<tr class="cli" tabindex="0" data-id="' + c.id + '"><td><b>' + esc(c.nome) + '</b>' + (c.admissao ? '<span class="sub" style="display:block">admissão ' + esc(c.admissao.split('-').reverse().join('/')) + '</span>' : '') + '</td><td>' + (/^PENDENTE/.test(c.cpf) ? '<span class="pill warn">CPF pendente</span>' : esc(rhCpf(c.cpf))) +
           '</td><td>' + esc(c.cargo || '—') + '</td><td>' + esc(rhEscalaNome(c.escala_id) || '—') + '</td><td>' + (rosto[c.biometria] || '') + '</td><td><span class="m">' + esc(c.login || '') + '</span></td><td>' +
           (c.ativo ? '<span class="pill">ativo</span>' : '<span class="pill bad">desligado ' + esc((c.demissao || '').split('-').reverse().join('/')) + '</span>') + '</td></tr>';
       }).join('') + '</tbody></table></div>' : '<div class="card vazio">Nenhum colaborador cadastrado.</div>');
@@ -695,7 +697,7 @@ function rhDlgColab(c) {
   d.innerHTML = '<h2>' + (c ? esc(c.nome) : 'Novo colaborador') + '</h2>' +
     '<div class="rh-g2">' +
     '<label class="rh-l2">Nome completo<input id="cNome" value="' + esc(c ? c.nome : '') + '" autocomplete="off"></label>' +
-    '<label>CPF<input id="cCpf" inputmode="numeric" value="' + esc(c ? rhCpf(c.cpf) : '') + '"></label>' +
+    '<label>CPF<input id="cCpf" inputmode="numeric" placeholder="000.000.000-00" value="' + esc(c && !/^PENDENTE/.test(c.cpf) ? rhCpf(c.cpf) : '') + '"></label>' +
     '<label>PIS/NIS (opcional)<input id="cPis" inputmode="numeric" value="' + esc(c ? c.pis : '') + '"></label>' +
     '<label>Cargo<input id="cCargo" value="' + esc(c ? c.cargo : '') + '"></label>' +
     '<label>Admissão<input id="cAdm" type="date" value="' + esc(c && c.admissao ? c.admissao : '') + '"></label>' +
@@ -708,9 +710,10 @@ function rhDlgColab(c) {
     '<div class="ferr"><label class="chave"><input type="checkbox" id="cLocal"' + (!c || c.so_no_local ? ' checked' : '') + '>Só dentro da empresa (geocerca)</label>' +
     '<label class="chave"><input type="checkbox" id="cExt"' + (c && c.externo ? ' checked' : '') + '>Trabalho externo autorizado</label>' +
     '<label class="chave"><input type="checkbox" id="cRec"' + (c && c.biometria === 'recusou' ? ' checked' : '') + '>Recusou o reconhecimento facial (usa PIN)</label></div></fieldset>' +
-    (c ? '<p class="nota">Login do app de ponto: <b class="m">' + esc(c.login) + '</b> · rosto: ' + esc(c.biometria) + (c.termo_lgpd_em ? ' · termo de biometria aceito em ' + esc(new Date(c.termo_lgpd_em).toLocaleString('pt-BR')) : '') + '</p>' : '') +
+    (c && !c.login ? '<p class="nota">Este colaborador ainda não tem acesso ao ponto: informe o CPF e salve para gerar o login e a senha inicial.</p>' : '') +
+    (c && c.login ? '<p class="nota">Login do app de ponto: <b class="m">' + esc(c.login) + '</b> · rosto: ' + esc(c.biometria) + (c.termo_lgpd_em ? ' · termo de biometria aceito em ' + esc(new Date(c.termo_lgpd_em).toLocaleString('pt-BR')) : '') + '</p>' : '') +
     '<p class="erro" id="cErr"></p><div class="ferr"><button class="btn" type="button" id="cOk">' + (c ? 'Salvar' : 'Cadastrar e gerar acesso') + '</button>' +
-    (c ? '<button class="btn sec" type="button" id="cSenha">Gerar nova senha</button>' + (c.ativo ? '<button class="btn sec" type="button" id="cDesl">Desligar</button>' : '<button class="btn sec" type="button" id="cReat">Reativar</button>') : '') +
+    (c ? (c.login ? '<button class="btn sec" type="button" id="cSenha">Gerar nova senha</button>' : '') + (c.ativo ? '<button class="btn sec" type="button" id="cDesl">Desligar</button>' : '<button class="btn sec" type="button" id="cReat">Reativar</button>') : '') +
     '<button class="btn sec" type="button" id="cX">Fechar</button></div>';
   d.showModal();
   $('cX').onclick = function () { d.close(); };
@@ -761,13 +764,20 @@ function rhAbaEscalas() {
     (r.escalas.length ? '<div class="rh-escs">' + r.escalas.map(function (s) {
       var a = s.analise, semana = s.tipo === 'ciclo'
         ? '<p class="sub">Ciclo ' + (s.ciclo.trabalho_h || '?') + 'x' + (s.ciclo.folga_h || '?') + ' · ' + esc(s.ciclo.e1 || '') + '–' + esc(s.ciclo.s2 || s.ciclo.s1 || '') + ' · início ' + esc((s.ciclo.data_base || '').split('-').reverse().join('/')) + '</p>'
-        : '<div class="rh-sem">' + s.dias.map(function (d, i) { return '<span class="' + (d.trabalha ? 'on' : '') + '"><b>' + RH_DIAS[i] + '</b>' + (d.trabalha ? esc(d.e1) + '<br>' + esc(d.s2 || d.s1) : 'folga') + '</span>'; }).join('') + '</div>';
+        : rhSemanasHtml(s);
       return '<button type="button" class="rh-esc" data-id="' + s.id + '"><div class="rh-esc-t"><b>' + esc(s.nome) + '</b>' + (s.regime_especial ? '<span class="pill info">regime especial</span>' : '') + (s.ativo ? '' : '<span class="pill bad">inativa</span>') +
         '<span class="pill">' + rhFmt(a.semanalMin) + '/semana</span></div>' + semana +
         (a.erros.length ? '<p class="erro">' + a.erros.map(esc).join('<br>') + '</p>' : '') + (a.avisos.length ? '<p class="nota">' + a.avisos.map(esc).join('<br>') + '</p>' : '') + '</button>';
     }).join('') + '</div>' : '<div class="card vazio">Nenhuma escala. Clique em "Nova escala" e comece por um modelo pronto.</div>');
   $('rhNovaEsc').onclick = function () { rhDlgModelo(); };
   document.querySelectorAll('.rh-esc').forEach(function (b) { b.onclick = function () { rhDlgEscala(RH.emp.escalas.filter(function (s) { return s.id === +b.dataset.id; })[0]); }; });
+}
+function rhSemanasHtml(s) {
+  var ws = s.ciclo && s.ciclo.semanas && s.ciclo.semanas.length > 1 ? s.ciclo.semanas : [s.dias || []];
+  var uma = function (w) { return '<div class="rh-sem">' + [1, 2, 3, 4, 5, 6, 0].map(function (i) { var d = w[i] || {}; return '<span class="' + (d.trabalha ? 'on' : '') + '"><b>' + RH_DIAS[i] + '</b>' + (d.trabalha ? esc(d.e1) + '<br>' + esc(d.s2 || d.s1) : 'folga') + '</span>'; }).join('') + '</div>'; };
+  if (ws.length === 1) return uma(ws[0]);
+  return '<p class="sub">Rodízio de ' + ws.length + ' semanas · semana A começa em ' + esc((s.ciclo.data_base || '?').split('-').reverse().join('/')) + '</p>' +
+    ws.map(function (w, i) { return '<div class="rh-semrod"><span class="rh-semlet">' + String.fromCharCode(65 + i) + '</span>' + uma(w) + '</div>'; }).join('');
 }
 function rhDlgModelo() {
   var d = rhDlg(), ms = RH.emp.modelos;
@@ -786,20 +796,20 @@ function rhDlgModelo() {
 }
 function rhDlgEscala(s) {
   var d = rhDlg(), ciclo = s.tipo === 'ciclo', c = s.ciclo || {};
-  var hora = function (id, v) { return '<input type="time" id="' + id + '" value="' + esc(v || '') + '">'; };
+  // semanas do rodízio (A, B, C...); escala fixa = 1 semana
+  var W = !ciclo ? JSON.parse(JSON.stringify(c.semanas && c.semanas.length > 1 ? c.semanas : [s.dias && s.dias.length === 7 ? s.dias : RH_DIAS.map(function () { return { trabalha: false }; })])) : null;
+  var k = 0, base = c.data_base || '';
+  var hora = function (id, v, dis) { return '<input type="time" id="' + id + '" value="' + esc(v || '') + '"' + (dis ? ' disabled' : '') + '>'; };
+  var letra = function (i) { return String.fromCharCode(65 + i); };
   d.innerHTML = '<h2>' + (s.id ? 'Editar escala' : 'Nova escala') + '</h2>' +
-    '<div class="rh-g2"><label class="rh-l2">Nome da escala<input id="rheNome" value="' + esc(s.nome || '') + '" placeholder="ex.: 5x2 caixa manhã"></label>' +
+    '<div class="rh-g2"><label class="rh-l2">Nome da escala<input id="rheNome" value="' + esc(s.nome || '') + '" placeholder="ex.: Caixa · Felipe"></label>' +
     '<label>Tolerância por marcação (minutos)<input id="eTol" type="number" min="0" max="10" value="' + (s.tolerancia_min != null ? s.tolerancia_min : 5) + '"></label>' +
     '<label class="chave" style="align-self:end"><input type="checkbox" id="eAtiva"' + (s.ativo !== false ? ' checked' : '') + '>Escala ativa</label></div>' +
     (ciclo
       ? '<fieldset class="rh-fs"><legend>Ciclo</legend><div class="rh-g4"><label>Horas de trabalho<input id="cT" type="number" value="' + esc(c.trabalho_h || 12) + '"></label><label>Horas de folga<input id="cF" type="number" value="' + esc(c.folga_h || 36) + '"></label>' +
         '<label class="rh-l2">Primeiro dia de trabalho do ciclo<input id="cB" type="date" value="' + esc(c.data_base || '') + '"></label>' +
         '<label>Entrada' + hora('cE1', c.e1) + '</label><label>Saída intervalo' + hora('cS1', c.s1) + '</label><label>Volta intervalo' + hora('cE2', c.e2) + '</label><label>Saída' + hora('cS2', c.s2) + '</label></div></fieldset>'
-      : '<div class="tbl"><table class="rh-dias"><thead><tr><th>Dia</th><th>Trabalha</th><th>Entrada</th><th>Saída intervalo</th><th>Volta intervalo</th><th>Saída</th><th>Horas</th></tr></thead><tbody>' +
-        RH_DIAS.map(function (n, i) { var x = (s.dias || [])[i] || { trabalha: false };
-          return '<tr data-i="' + i + '"><td><b>' + n + '</b></td><td><input type="checkbox" class="dT"' + (x.trabalha ? ' checked' : '') + ' aria-label="Trabalha ' + n + '"></td>' +
-            '<td>' + hora('d' + i + 'e1', x.e1) + '</td><td>' + hora('d' + i + 's1', x.s1) + '</td><td>' + hora('d' + i + 'e2', x.e2) + '</td><td>' + hora('d' + i + 's2', x.s2) + '</td><td class="dH"></td></tr>'; }).join('') +
-        '</tbody><tfoot><tr><td colspan="6"><b>Total na semana</b></td><td id="dTot"></td></tr></tfoot></table></div>') +
+      : '<div class="rh-semtabs" id="eSemTabs"></div><div id="eRodBase"></div><div class="tbl" id="eTabela"></div>') +
     '<fieldset class="rh-fs"><legend>Regime especial</legend><label class="chave"><input type="checkbox" id="eEsp"' + (s.regime_especial ? ' checked' : '') + '>Previsto em acordo individual escrito, acordo ou convenção coletiva (ex.: 12x36, 6x1 de categoria específica)</label>' +
     '<label>Base legal (número do acordo ou convenção, cláusula)<input id="eBase" value="' + esc(s.base_legal || '') + '"></label></fieldset>' +
     '<div id="eAnal"></div><p class="erro" id="eErr"></p>' +
@@ -808,27 +818,49 @@ function rhDlgEscala(s) {
   $('eX').onclick = function () { d.close(); };
   var mins = function (h) { return /^\d\d:\d\d$/.test(h || '') ? +h.slice(0, 2) * 60 + +h.slice(3) : NaN; };
   var span = function (a, b) { return b >= a ? b - a : b + 1440 - a; };
-  var ler = function () {
-    var x = { id: s.id || null, nome: $('rheNome').value, tipo: ciclo ? 'ciclo' : 'semanal', tolerancia_min: +$('eTol').value, ativo: $('eAtiva').checked, regime_especial: $('eEsp').checked, base_legal: $('eBase').value };
-    if (ciclo) x.ciclo = { trabalho_h: +$('cT').value, folga_h: +$('cF').value, data_base: $('cB').value, e1: $('cE1').value, s1: $('cS1').value, e2: $('cE2').value, s2: $('cS2').value };
-    else x.dias = RH_DIAS.map(function (n, i) { var tr = d.querySelector('tr[data-i="' + i + '"]'), t = tr.querySelector('.dT').checked;
+  var horasDia = function (x) { var e1 = mins(x.e1), s1 = mins(x.s1), e2 = mins(x.e2), s2 = mins(x.s2), m = 0; if (x.trabalha && !isNaN(e1) && !isNaN(s1)) { m = span(e1, s1); if (!isNaN(e2) && !isNaN(s2)) m += span(e2, s2); } return m; };
+  // ordem da tela: segunda → domingo (índices 1..6, 0)
+  var ORD = [1, 2, 3, 4, 5, 6, 0];
+  var lerTabela = function () {
+    if (ciclo || !$('eTabela').querySelector('table')) return;
+    W[k] = RH_DIAS.map(function (n, i) { var t = $('d' + i + 'T').checked;
       return t ? { trabalha: true, e1: $('d' + i + 'e1').value, s1: $('d' + i + 's1').value, e2: $('d' + i + 'e2').value, s2: $('d' + i + 's2').value } : { trabalha: false }; });
-    return x;
+    if ($('eData')) base = $('eData').value;
   };
   var somar = function () {
-    if (ciclo) return; var tot = 0;
-    RH_DIAS.forEach(function (n, i) {
-      var tr = d.querySelector('tr[data-i="' + i + '"]'), t = tr.querySelector('.dT').checked;
-      tr.querySelectorAll('input[type=time]').forEach(function (inp) { inp.disabled = !t; });
-      var e1 = mins($('d' + i + 'e1').value), s1 = mins($('d' + i + 's1').value), e2 = mins($('d' + i + 'e2').value), s2 = mins($('d' + i + 's2').value), m = 0;
-      if (t && !isNaN(e1) && !isNaN(s1)) { m = span(e1, s1); if (!isNaN(e2) && !isNaN(s2)) m += span(e2, s2); }
-      tr.querySelector('.dH').textContent = t ? rhFmt(m) : 'folga'; tot += m;
-    });
+    if (ciclo) return; lerTabela(); var tot = 0;
+    ORD.forEach(function (i) { var x = W[k][i], m = horasDia(x); tot += m;
+      ['e1', 's1', 'e2', 's2'].forEach(function (f) { $('d' + i + f).disabled = !x.trabalha; });
+      $('d' + i + 'H').textContent = x.trabalha ? rhFmt(m) : 'folga'; });
     var lim = (RH.emp.regraEscalas || RH.emp.regra).limiteSemMin;
     $('dTot').innerHTML = '<b style="color:' + (tot > lim && !$('eEsp').checked ? 'var(--bad)' : 'inherit') + '">' + rhFmt(tot) + '</b> <span class="sub">limite ' + rhFmt(lim) + '</span>';
   };
-  d.querySelectorAll('input').forEach(function (inp) { inp.addEventListener('input', somar); inp.addEventListener('change', somar); });
-  somar();
+  var desenhar = function () {
+    if (ciclo) return;
+    $('eSemTabs').innerHTML = (W.length > 1 ? W.map(function (w, i) { return '<button type="button" class="tab" data-k="' + i + '" aria-selected="' + (i === k) + '">Semana ' + letra(i) + '</button>'; }).join('') : '<span class="sub">Escala fixa: a mesma semana se repete.</span>') +
+      '<button type="button" class="lnk" id="eAddSem">+ ' + (W.length > 1 ? 'semana ' + letra(W.length) : 'transformar em rodízio de semanas (A/B…)') + '</button>' +
+      (W.length > 1 ? '<button type="button" class="lnk" id="eDelSem">remover semana ' + letra(k) + '</button>' : '');
+    $('eRodBase').innerHTML = W.length > 1 ? '<label>Segunda-feira em que começa a semana A<input type="date" id="eData" value="' + esc(base) + '"></label>' : '';
+    var w = W[k];
+    $('eTabela').innerHTML = '<table class="rh-dias"><thead><tr><th>Dia</th><th>Trabalha</th><th>Entrada</th><th>Saída intervalo</th><th>Volta intervalo</th><th>Saída</th><th>Horas</th></tr></thead><tbody>' +
+      ORD.map(function (i) { var x = w[i] || { trabalha: false };
+        return '<tr><td><b>' + RH_DIAS[i] + '</b></td><td><input type="checkbox" id="d' + i + 'T"' + (x.trabalha ? ' checked' : '') + ' aria-label="Trabalha ' + RH_DIAS[i] + '"></td>' +
+          '<td>' + hora('d' + i + 'e1', x.e1) + '</td><td>' + hora('d' + i + 's1', x.s1) + '</td><td>' + hora('d' + i + 'e2', x.e2) + '</td><td>' + hora('d' + i + 's2', x.s2) + '</td><td id="d' + i + 'H"></td></tr>'; }).join('') +
+      '</tbody><tfoot><tr><td colspan="6"><b>Total na semana' + (W.length > 1 ? ' ' + letra(k) : '') + '</b></td><td id="dTot"></td></tr></tfoot></table>';
+    $('eTabela').querySelectorAll('input').forEach(function (inp) { inp.addEventListener('input', somar); inp.addEventListener('change', somar); });
+    $('eSemTabs').querySelectorAll('.tab').forEach(function (b) { b.onclick = function () { lerTabela(); k = +b.dataset.k; desenhar(); }; });
+    $('eAddSem').onclick = function () { lerTabela(); if (W.length >= 8) return; W.push(JSON.parse(JSON.stringify(W[W.length - 1]))); k = W.length - 1; desenhar(); };
+    if ($('eDelSem')) $('eDelSem').onclick = function () { W.splice(k, 1); k = Math.max(0, k - 1); desenhar(); };
+    somar();
+  };
+  desenhar();
+  $('eEsp').addEventListener('change', somar);
+  var ler = function () {
+    var x = { id: s.id || null, nome: $('rheNome').value, tipo: ciclo ? 'ciclo' : 'semanal', tolerancia_min: +$('eTol').value, ativo: $('eAtiva').checked, regime_especial: $('eEsp').checked, base_legal: $('eBase').value };
+    if (ciclo) x.ciclo = { trabalho_h: +$('cT').value, folga_h: +$('cF').value, data_base: $('cB').value, e1: $('cE1').value, s1: $('cS1').value, e2: $('cE2').value, s2: $('cS2').value };
+    else { lerTabela(); x.dias = W[0]; if (W.length > 1) x.ciclo = { semanas: W, data_base: base }; }
+    return x;
+  };
   $('eOk').onclick = function () {
     var b = this; b.disabled = true; $('eErr').textContent = ''; $('eAnal').innerHTML = '';
     chamar('portalRhSalvarEscala', TOKEN, RH.emp.empresa.id, ler()).then(function (res) {
@@ -3609,7 +3641,7 @@ function guiaAuto() {
   }
 
   /* ---------------- calculadoras (SN e LP) ---------------- */
-  window.VERSAO_PORTAL = '1.49';
+  window.VERSAO_PORTAL = '1.50';
   window.BASE_CALC = /(^|\.)github\.io$|^farol\.test$/.test(location.hostname) ? 'calc/' : 'https://cpusiscode.github.io/FAROL.CONTABIL/calc/';
   var CALC_SEL = null;
   function quadro(regime, id) {

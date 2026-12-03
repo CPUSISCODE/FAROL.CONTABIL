@@ -74,6 +74,7 @@ Liberado **só para a equipe CPUSIS** (perfis admin e cpusis); os demais veem a 
   (vale a partir de 16/12/2026): 2 folgas por semana, até 42 h semanais (40 h a partir de 16/12/2027), intervalo de 1 h acima de 6 h e de 15 min de 4 a 6 h (art. 71 CLT),
   11 h entre jornadas (art. 66), no máximo 10 h no dia, aviso acima de 8 h (exige acordo de compensação) e domingo no comércio (Lei 10.101/2000, art. 6º).
   6x1, 12x36 e outras distribuições só como **regime especial** com base legal (acordo/convenção). Divisores do salário-hora: 220 / 210 / 200.
+- **Rodízio de semanas (portal 1.50):** escala semanal pode ter de 2 a 8 semanas (A, B, C…) em `ciclo.semanas`, com a semana A começando na segunda-feira `ciclo.data_base`; a conferência vale para cada semana, o descanso de 11 h passa de uma semana para a outra e a regra dos domingos do comércio olha 3 semanas seguidas. Colaborador cadastrado sem CPF ("PENDENTE-xx") ganha login e senha ao completar o CPF.
 - **Banco** (`20261203_0015_rh.sql`): `rh_empresas`, `rh_escalas`, `rh_colaboradores`, `rh_biometria` (só o vetor do rosto), `rh_marcacoes`
   (imutáveis por gatilho; NSR por empresa em `rh_nsr`; hash encadeado), `rh_ajustes` (tratamento de ponto), `rh_feriados` (nacionais 2026–2027), `rh_fechamentos`.
 - **Próximas etapas:** app de ponto do funcionário (celular/tablet/PC, rosto com prova de vida, GPS, comprovante PAdES), painel do dia,
