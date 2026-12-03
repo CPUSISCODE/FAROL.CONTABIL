@@ -40,7 +40,7 @@ var CONFIG = {
   GUARDAR_DIAS: 10, GUARDAR_SEMANAS: 0, GUARDAR_MESES: 0   // no máximo 10 dias (um backup por dia; mais velhos que 10 dias são apagados)
 };
 
-var VERSAO = '1.32';
+var VERSAO = '1.33';
 var PASTA_PORTAL = '_PORTAL_DADOS';   // resumos fiscais (JSON) e versão do agente
 var MESES = ['JANEIRO','FEVEREIRO','MARCO','ABRIL','MAIO','JUNHO','JULHO','AGOSTO','SETEMBRO','OUTUBRO','NOVEMBRO','DEZEMBRO'];
 var MESES_TXT = ['JANEIRO','FEVEREIRO','MARÇO','ABRIL','MAIO','JUNHO','JULHO','AGOSTO','SETEMBRO','OUTUBRO','NOVEMBRO','DEZEMBRO'];
@@ -696,7 +696,7 @@ function portalArquivo(token, contab, cliente, subpasta, mes) {
   var info = function (x) { var t = x.getSize(); return { id: x.getId(), nome: x.getName(), tamanho: t, partes: Math.max(1, Math.ceil(t / PARTE)), atualizado: x.getLastUpdated().toISOString() }; };
   // 1.32: todos os ZIP do mês (o robô do Avante grava um por tipo: NFe, NFCe, MDFe, NFe Entradas). O principal vem primeiro.
   var r = info(arq);
-  r.arquivos = [r].concat(todos.filter(function (x) { return x.getId() !== arq.getId(); }).map(info));
+  r.arquivos = [info(arq)].concat(todos.filter(function (x) { return x.getId() !== arq.getId(); }).map(info));   // 1.33: cópia, não o próprio objeto (evita JSON circular)
   return r;
 }
 function portalParte(token, id, parte) {
