@@ -26,6 +26,8 @@ export function regraJornada(data: string) {
   return FASES.find((f) => d <= f.ate)!;
 }
 const hoje = () => new Date(Date.now() - 5 * 3600e3).toISOString().slice(0, 10);   // horário do Acre
+// as escalas são conferidas pela regra da 5x2 desde já: ela vale a partir de 16/12/2026
+const refEscalas = () => (hoje() < '2026-12-16' ? '2026-12-16' : hoje());
 
 // ---------------------------------------------------------------- escalas
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -46,7 +48,7 @@ function contaDia(d: Dia) {
   return { trab, intervalo, inicio: e1, fim: e1 + span(e1, s1) + (isNaN(e2) ? 0 : span(s1, e2) + span(e2, s2)) };
 }
 
-export function validarEscala(e: any, dataRef = hoje()) {
+export function validarEscala(e: any, dataRef = refEscalas()) {
   const erros: string[] = [], avisos: string[] = [];
   const f = regraJornada(dataRef), prox = FASES[FASES.indexOf(f) + 1];
   let semanal = 0, diasTrab = 0;
@@ -185,7 +187,7 @@ export function criarRh(ctx: Ctx) {
     ]);
     erroDb(e1); erroDb(e2);
     const escalas = (esc || []).map((x: any) => ({ ...x, analise: validarEscala(x) }));
-    return { empresa: e, escalas, colaboradores: (col || []).map(limpaColab), modelos: MODELOS, regra: regraJornada(hoje()), fases: FASES, hoje: hoje() };
+    return { empresa: e, escalas, colaboradores: (col || []).map(limpaColab), modelos: MODELOS, regra: regraJornada(hoje()), regraEscalas: regraJornada(refEscalas()), fases: FASES, hoje: hoje() };
   }
 
   async function portalRhSalvarEmpresa(token: unknown, id: unknown, d: any) {
