@@ -267,6 +267,25 @@ ul.lst{margin:6px 0 10px;padding-left:20px;display:grid;gap:4px}
 .eb h1{margin:0;font-size:clamp(22px,2.8vw,30px);letter-spacing:-.01em}.eb-msg{margin:0;font-size:16px;line-height:1.55;max-width:560px}
 .eb-l{list-style:none;margin:6px 0;padding:0;display:grid;gap:8px;text-align:left}.eb-l li{padding-left:26px;position:relative;font-size:14.5px}.eb-l li:before{content:"";position:absolute;left:4px;top:7px;width:9px;height:9px;border-radius:50%;background:var(--info)}.eb.bpo .eb-l li:before{background:var(--mei)}
 .eb-a{display:flex;flex-wrap:wrap;gap:10px;justify-content:center;margin-top:8px}.eb-a .btn{min-height:44px;display:inline-flex;align-items:center;text-decoration:none}
+.rh-top{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-bottom:6px}.rh-top h1{margin:0;font-size:24px}
+.rh-sel{display:inline-flex;align-items:center;gap:6px;font-weight:800;color:var(--info)}.rh-sel i{width:10px;height:10px;border-radius:50%;background:var(--info)}
+.rh-sub{margin:0 0 10px}.rh-regra{background:var(--info-soft);color:var(--ink);border-radius:10px;padding:10px 14px;font-size:13.5px;margin:6px 0 14px;line-height:1.5}
+.rh-emps{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:12px;margin-top:12px}
+.rh-emp{display:grid;gap:4px;justify-items:start;text-align:left;background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--info);border-radius:12px;padding:14px 16px;cursor:pointer;font:inherit;color:var(--ink)}.rh-emp:hover{box-shadow:0 6px 18px rgba(0,0,0,.08)}
+#rhCorpo{display:grid;gap:12px;margin-top:14px}.rh-alerta{border-color:var(--warn);background:var(--warn-soft)}
+.rh-escs{display:grid;grid-template-columns:repeat(auto-fill,minmax(420px,1fr));gap:12px}@media (max-width:520px){.rh-escs{grid-template-columns:1fr}}
+.rh-esc{display:grid;gap:8px;text-align:left;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px;cursor:pointer;font:inherit;color:var(--ink)}.rh-esc p{margin:0}
+.rh-esc-t{display:flex;flex-wrap:wrap;gap:6px;align-items:center}.rh-esc-t b{margin-right:auto}
+.rh-sem{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;font-size:11.5px;text-align:center}.rh-sem span{background:var(--soft);color:var(--muted);border-radius:6px;padding:5px 2px;line-height:1.35}.rh-sem span.on{background:var(--info-soft);color:var(--info)}.rh-sem b{display:block}
+dialog.rh-dlg{width:min(860px,calc(100vw - 24px))}.rh-dlg h2{margin:0}
+.rh-g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.rh-g4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}.rh-l2{grid-column:span 2}
+@media (max-width:640px){.rh-g2,.rh-g4{grid-template-columns:1fr}.rh-l2{grid-column:auto}}
+.rh-dlg input:not([type=checkbox]),.rh-dlg select,.rh-form input:not([type=checkbox]){padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);min-height:40px;box-sizing:border-box;width:100%}
+.rh-fs{border:1px solid var(--line);border-radius:10px;padding:10px 12px;display:grid;gap:8px}.rh-fs legend{font-size:12px;font-weight:700;color:var(--info);text-transform:uppercase;letter-spacing:.05em;padding:0 4px}
+.rh-dias td,.rh-dias th{padding:6px 8px}.rh-dias input[type=time]{min-width:96px}.rh-dias input:disabled{opacity:.35}
+.rh-mods{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px}.rh-mod{display:grid;gap:4px;text-align:left;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px;cursor:pointer;font:inherit;color:var(--ink)}.rh-mod:hover{border-color:var(--info)}
+.rh-senha{display:grid;grid-template-columns:1fr 1fr;gap:12px}.rh-senha div{border:1px dashed var(--line);border-radius:10px;padding:12px;display:grid;gap:4px}.rh-senha b{font-size:20px}
+.rh-form{display:grid;gap:12px}
 </style>
 </head>
 <body>
@@ -475,14 +494,16 @@ if (MODO_WEB) chamar('portalAparencia').then(function (ap) {
   if (JSON.stringify(ap) !== JSON.stringify(APARENCIA_ATUAL)) aplicarAparencia(ap);
 }).catch(function () {});
 document.querySelector('.nav').addEventListener('click', function (ev) { var b = ev.target.closest('button'); if (!b || !DADOS) return; if (b.dataset.t === 'inicio') telaInicio(); else if (b.dataset.t === 'central') telaCentral(); else if (b.dataset.t === 'painel') telaPainel(); else if (b.dataset.t === 'config') telaConfig(); else if (b.dataset.t === 'servidores') telaServidores(); else if (b.dataset.t === 'calc') telaCalculadoras(); else if (b.dataset.t === 'acessos') telaAcessos(); else if (b.dataset.t === 'cofre') telaCofre(); else if (b.dataset.t === 'financeiro') { if (DADOS.empresa) telaFinCliente(DADOS.empresa.contabilidade, DADOS.empresa.cliente, ''); else telaFinanceiro(); } else telaLista(); });
-function marcarNav(t) { menuTopo(t !== 'inicio' && t !== 'embreve'); document.querySelectorAll('.nav button').forEach(function (b) { if (b.dataset.t === t) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }); }
+function marcarNav(t) { menuTopo(t !== 'inicio' && t !== 'embreve' && t !== 'rh'); document.querySelectorAll('.nav button').forEach(function (b) { if (b.dataset.t === t) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }); }
 
 /* ---------------- tela inicial: 3 módulos (Fiscal · RH · BPO Financeiro) — desde portal 1.45 ---------------- */
 // RH ainda não foi liberado para nenhum login; BPO Financeiro segue o módulo 'bpo' do login
-function podeRH() { return false; }
+function ehCpusis() { var d = DADOS || {}; return d.perfil === 'admin' || d.perfil === 'cpusis' || (!d.perfil && !!d.admin); }
+// RH e BPO Financeiro: por enquanto só a equipe CPUSIS (admin e cpusis); os demais veem o aviso Em breve
+function podeRH() { return ehCpusis(); }
 // na tela inicial (bolhas) e no aviso Em breve o cabeçalho não mostra o menu: só nome, senha, ajuda e sair
 function menuTopo(ver) { var n = document.querySelector('.nav'); if (n) n.classList.toggle('hidden', !ver); }
-function podeBPO() { return false; }   // BPO Financeiro ainda não liberado: todos veem o aviso Em breve (a equipe CPUSIS segue pelo menu)
+function podeBPO() { return ehCpusis() && mod('bpo'); }
 function telaInicio() {
   marcarNav('inicio'); ATUAL = null; RESUMO = null;
   var d = DADOS || {}, h = new Date().getHours();
@@ -503,7 +524,7 @@ function telaInicio() {
     bolha('iniBPO', 'bpo', 'BPO Financeiro', 'Gestão financeira', 'e conciliações', podeBPO(), svg('<path d="M4 19V9M10 19V5M16 19v-7M22 19H2"/>')) +
     '</div></div>';
   $('iniFiscal').onclick = entrarFiscal;
-  $('iniRH').onclick = function () { telaEmBreve('rh'); };   // o módulo RH ainda está em construção: por enquanto todos veem o aviso
+  $('iniRH').onclick = function () { if (podeRH()) telaRh(); else telaEmBreve('rh'); };
   $('iniBPO').onclick = function () { if (podeBPO()) entrarFinanceiro(); else telaEmBreve('bpo'); };
 }
 function entrarFiscal() {
@@ -540,6 +561,299 @@ function telaEmBreve(qual) {
     '<a class="btn sec" href="' + zap + '" target="_blank" rel="noopener">Quero saber mais pelo WhatsApp</a></div>' +
     '</div>';
   $('ebVoltar').onclick = telaInicio;
+}
+
+/* ================= RH — colaboradores, escalas e (em seguida) ponto eletrônico · portal 1.48 =================
+   Liberado só para a equipe CPUSIS (perfis admin e cpusis). Regras de jornada: EC 141/2026 (5x2; 42 h desde 16/12/2026; 40 h desde 16/12/2027). */
+var RH = { lista: null, emp: null, aba: 'colab' };
+var RH_DIAS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+function rhFmt(m) { m = Math.round(m || 0); return Math.floor(m / 60) + 'h' + ('0' + (m % 60)).slice(-2); }
+function rhDlg() { var d = $('dlgRh'); if (!d) { d = document.createElement('dialog'); d.id = 'dlgRh'; d.className = 'rh-dlg'; document.body.appendChild(d); } return d; }
+function rhCpf(c) { c = String(c || '').replace(/\D/g, ''); return c.length === 11 ? c.slice(0, 3) + '.' + c.slice(3, 6) + '.' + c.slice(6, 9) + '-' + c.slice(9) : c; }
+function rhTopo(titulo, voltar) {
+  return '<div class="rh-top"><button type="button" class="btn sec" id="rhIni">← Início</button>' +
+    (voltar ? '<button type="button" class="btn sec" id="rhVoltar">← Empresas</button>' : '') +
+    '<span class="rh-sel"><i></i>RH</span><h1>' + esc(titulo) + '</h1></div>';
+}
+function rhLigarTopo() {
+  $('rhIni').onclick = telaInicio;
+  if ($('rhVoltar')) $('rhVoltar').onclick = telaRh;
+}
+function rhRegraHtml(regra, fases) {
+  var prox = null; (fases || []).some(function (f, i) { if (f.nome === regra.nome) { prox = fases[i + 1]; return true; } });
+  return '<div class="rh-regra"><b>Regra de jornada em vigor:</b> ' + esc(regra.nome) + '. Divisor do salário-hora: ' + regra.divisor + '.' +
+    (prox ? ' <span class="sub">Próxima etapa: ' + esc(prox.nome) + '.</span>' : '') + '</div>';
+}
+
+// ---------- lista de empresas no RH
+function telaRh() {
+  marcarNav('rh'); ATUAL = null; RESUMO = null;
+  $('tela').innerHTML = rhTopo('Empresas no RH') + carregando('Carregando as empresas…');
+  rhLigarTopo();
+  chamar('portalRhEmpresas', TOKEN).then(function (r) {
+    RH.lista = r;
+    var html = rhTopo('Empresas no RH') + rhRegraHtml(r.regra, r.fases) +
+      '<div class="cab"><p class="sub">Escolha a empresa para cadastrar colaboradores e escalas. Por enquanto o RH é usado só pela equipe CPUSIS.</p>' +
+      '<button type="button" class="btn" id="rhAtivar">+ Ativar RH para um cliente</button></div>';
+    if (!r.empresas.length) html += '<div class="card vazio">Nenhuma empresa no RH ainda. Clique em "Ativar RH para um cliente".</div>';
+    else html += '<div class="rh-emps">' + r.empresas.map(function (e) {
+      return '<button type="button" class="rh-emp" data-id="' + e.id + '"><b>' + esc(e.cliente) + '</b><span class="sub">' + esc(e.contabilidade) + '</span>' +
+        '<span class="pill' + (e.colaboradores ? '' : ' warn') + '">' + e.colaboradores + ' colaborador' + (e.colaboradores === 1 ? '' : 'es') + '</span></button>';
+    }).join('') + '</div>';
+    $('tela').innerHTML = html; rhLigarTopo();
+    $('rhAtivar').onclick = rhDlgAtivar;
+    document.querySelectorAll('.rh-emp').forEach(function (b) { b.onclick = function () { telaRhEmpresa(+b.dataset.id, 'colab'); }; });
+  }).catch(function (e) { $('tela').innerHTML = rhTopo('Empresas no RH') + '<div class="card erro">' + esc(e.message) + '</div>'; rhLigarTopo(); });
+}
+function rhDlgAtivar() {
+  var d = rhDlg(), disp = (RH.lista && RH.lista.disponiveis) || [];
+  d.innerHTML = '<h2>Ativar RH para um cliente</h2>' +
+    (disp.length ? '<label>Cliente<input id="rhBusca" type="search" placeholder="Digite para filtrar"><select id="rhCli" size="8">' +
+      disp.map(function (x, i) { return '<option value="' + i + '">' + esc(x.cliente + ' — ' + x.contabilidade) + '</option>'; }).join('') + '</select></label>' +
+      '<label>Razão social (como sai no comprovante de ponto)<input id="rhRazao"></label>' +
+      '<label>CNPJ do empregador<input id="rhCnpj" inputmode="numeric" placeholder="00.000.000/0000-00"></label>'
+      : '<p class="nota">Todos os clientes do portal já estão no RH.</p>') +
+    '<p class="erro" id="rhErr"></p><div class="ferr">' + (disp.length ? '<button class="btn" type="button" id="rhOk">Ativar</button>' : '') + '<button class="btn sec" type="button" id="rhX">Cancelar</button></div>';
+  d.showModal();
+  $('rhX').onclick = function () { d.close(); };
+  if (!disp.length) return;
+  $('rhCli').onchange = function () { var x = disp[+$('rhCli').value]; if (x && !$('rhRazao').value) $('rhRazao').value = x.cliente; };
+  $('rhBusca').oninput = function () {
+    var q = this.value.toUpperCase();
+    Array.prototype.forEach.call($('rhCli').options, function (o) { o.hidden = q && o.textContent.toUpperCase().indexOf(q) < 0; });
+  };
+  $('rhOk').onclick = function () {
+    var x = disp[+$('rhCli').value]; if (!x) { $('rhErr').textContent = 'Escolha o cliente na lista.'; return; }
+    this.disabled = true;
+    chamar('portalRhAtivarEmpresa', TOKEN, { contabilidade: x.contabilidade, cliente: x.cliente, razao: $('rhRazao').value, cnpj: $('rhCnpj').value })
+      .then(function (r) { d.close(); telaRhEmpresa(r.id, 'dados'); })
+      .catch(function (e) { $('rhOk').disabled = false; $('rhErr').textContent = e.message; });
+  };
+}
+
+// ---------- uma empresa: colaboradores, escalas, dados
+function telaRhEmpresa(id, aba) {
+  marcarNav('rh'); RH.aba = aba || RH.aba || 'colab';
+  $('tela').innerHTML = rhTopo('RH', true) + carregando('Carregando…'); rhLigarTopo();
+  chamar('portalRhEmpresa', TOKEN, id).then(function (r) { RH.emp = r; rhDesenharEmpresa(); })
+    .catch(function (e) { $('tela').innerHTML = rhTopo('RH', true) + '<div class="card erro">' + esc(e.message) + '</div>'; rhLigarTopo(); });
+}
+function rhDesenharEmpresa() {
+  var r = RH.emp, e = r.empresa, ativos = r.colaboradores.filter(function (c) { return c.ativo; }).length;
+  var abas = [['colab', 'Colaboradores (' + ativos + ')'], ['escalas', 'Escalas (' + r.escalas.length + ')'], ['dados', 'Dados da empresa'],
+    ['painel', 'Painel do dia'], ['ponto', 'Batidas'], ['fecha', 'Fechamento do mês']];
+  $('tela').innerHTML = rhTopo(e.cliente, true) +
+    '<p class="sub rh-sub">' + esc(e.contabilidade) + (e.cnpj ? ' · CNPJ ' + esc(e.cnpj) : ' · <b style="color:var(--bad)">sem CNPJ cadastrado</b>') + '</p>' +
+    rhRegraHtml(r.regra, r.fases) +
+    '<div class="abas" role="tablist">' + abas.map(function (a) { return '<button type="button" class="tab" role="tab" data-a="' + a[0] + '" aria-selected="' + (RH.aba === a[0]) + '">' + a[1] + '</button>'; }).join('') + '</div>' +
+    '<div id="rhCorpo"></div>';
+  rhLigarTopo();
+  document.querySelectorAll('.abas .tab').forEach(function (b) { b.onclick = function () { RH.aba = b.dataset.a; rhDesenharEmpresa(); }; });
+  if (RH.aba === 'escalas') rhAbaEscalas(); else if (RH.aba === 'dados') rhAbaDados();
+  else if (RH.aba === 'colab') rhAbaColab();
+  else $('rhCorpo').innerHTML = '<div class="card vazio"><b>Em construção.</b> Esta parte entra na próxima etapa do RH: o app de ponto do funcionário, o painel do dia, as ocorrências e o fechamento do mês com AFD e AEJ.</div>';
+}
+function rhEscalaNome(id) { var x = (RH.emp.escalas || []).filter(function (s) { return s.id === id; })[0]; return x ? x.nome : ''; }
+
+// colaboradores
+function rhAbaColab() {
+  var r = RH.emp, lista = r.colaboradores.slice().sort(function (a, b) { return (b.ativo - a.ativo) || a.nome.localeCompare(b.nome, 'pt-BR'); });
+  var rosto = { pendente: '<span class="pill warn">aguardando selfie</span>', cadastrado: '<span class="pill">cadastrado</span>', recusou: '<span class="pill info">recusou · usa PIN</span>' };
+  $('rhCorpo').innerHTML = '<div class="cab"><p class="sub">Clique no colaborador para editar. O login do app de ponto é o CPF; a senha inicial aparece uma única vez, ao cadastrar.</p>' +
+    '<button type="button" class="btn" id="rhNovoCol"' + (r.escalas.length ? '' : ' title="Cadastre uma escala antes"') + '>+ Novo colaborador</button></div>' +
+    (r.escalas.length ? '' : '<div class="card rh-alerta">Cadastre pelo menos uma escala de trabalho antes dos colaboradores (aba Escalas).</div>') +
+    (lista.length ? '<div class="tbl"><table><thead><tr><th>Nome</th><th>CPF</th><th>Cargo</th><th>Escala</th><th>Rosto</th><th>Login do ponto</th><th>Situação</th></tr></thead><tbody>' +
+      lista.map(function (c) {
+        return '<tr class="cli" tabindex="0" data-id="' + c.id + '"><td><b>' + esc(c.nome) + '</b>' + (c.admissao ? '<span class="sub" style="display:block">admissão ' + esc(c.admissao.split('-').reverse().join('/')) + '</span>' : '') + '</td><td>' + esc(rhCpf(c.cpf)) +
+          '</td><td>' + esc(c.cargo || '—') + '</td><td>' + esc(rhEscalaNome(c.escala_id) || '—') + '</td><td>' + (rosto[c.biometria] || '') + '</td><td><span class="m">' + esc(c.login || '') + '</span></td><td>' +
+          (c.ativo ? '<span class="pill">ativo</span>' : '<span class="pill bad">desligado ' + esc((c.demissao || '').split('-').reverse().join('/')) + '</span>') + '</td></tr>';
+      }).join('') + '</tbody></table></div>' : '<div class="card vazio">Nenhum colaborador cadastrado.</div>');
+  $('rhNovoCol').onclick = function () { if (!RH.emp.escalas.length) { RH.aba = 'escalas'; rhDesenharEmpresa(); return; } rhDlgColab(null); };
+  document.querySelectorAll('#rhCorpo tr.cli').forEach(function (tr) {
+    var abrirC = function () { rhDlgColab(RH.emp.colaboradores.filter(function (c) { return c.id === +tr.dataset.id; })[0]); };
+    tr.onclick = abrirC; tr.onkeydown = function (ev) { if (ev.key === 'Enter') abrirC(); };
+  });
+}
+function rhDlgColab(c) {
+  var d = rhDlg(), r = RH.emp, ap = (c && c.aparelhos) || ['celular'];
+  var ck = function (v, txt) { return '<label class="chave"><input type="checkbox" class="rhAp" value="' + v + '"' + (ap.indexOf(v) >= 0 ? ' checked' : '') + '>' + txt + '</label>'; };
+  d.innerHTML = '<h2>' + (c ? esc(c.nome) : 'Novo colaborador') + '</h2>' +
+    '<div class="rh-g2">' +
+    '<label class="rh-l2">Nome completo<input id="cNome" value="' + esc(c ? c.nome : '') + '" autocomplete="off"></label>' +
+    '<label>CPF<input id="cCpf" inputmode="numeric" value="' + esc(c ? rhCpf(c.cpf) : '') + '"></label>' +
+    '<label>PIS/NIS (opcional)<input id="cPis" inputmode="numeric" value="' + esc(c ? c.pis : '') + '"></label>' +
+    '<label>Cargo<input id="cCargo" value="' + esc(c ? c.cargo : '') + '"></label>' +
+    '<label>Admissão<input id="cAdm" type="date" value="' + esc(c && c.admissao ? c.admissao : '') + '"></label>' +
+    '<label>Celular (WhatsApp)<input id="cCel" inputmode="tel" value="' + esc(c ? c.celular : '') + '"></label>' +
+    '<label>E-mail (opcional)<input id="cEmail" type="email" value="' + esc(c ? c.email : '') + '"></label>' +
+    '<label class="rh-l2">Escala de trabalho<select id="cEsc"><option value="">— escolha —</option>' + r.escalas.filter(function (s) { return s.ativo; }).map(function (s) {
+      return '<option value="' + s.id + '"' + (c && c.escala_id === s.id ? ' selected' : '') + '>' + esc(s.nome) + ' · ' + rhFmt(s.analise.semanalMin) + '/semana</option>'; }).join('') + '</select></label>' +
+    '</div>' +
+    '<fieldset class="rh-fs"><legend>Onde e como bate o ponto</legend><div class="ferr">' + ck('celular', 'Celular') + ck('tablet', 'Tablet da loja') + ck('pc', 'PC com webcam') + '</div>' +
+    '<div class="ferr"><label class="chave"><input type="checkbox" id="cLocal"' + (!c || c.so_no_local ? ' checked' : '') + '>Só dentro da empresa (geocerca)</label>' +
+    '<label class="chave"><input type="checkbox" id="cExt"' + (c && c.externo ? ' checked' : '') + '>Trabalho externo autorizado</label>' +
+    '<label class="chave"><input type="checkbox" id="cRec"' + (c && c.biometria === 'recusou' ? ' checked' : '') + '>Recusou o reconhecimento facial (usa PIN)</label></div></fieldset>' +
+    (c ? '<p class="nota">Login do app de ponto: <b class="m">' + esc(c.login) + '</b> · rosto: ' + esc(c.biometria) + (c.termo_lgpd_em ? ' · termo de biometria aceito em ' + esc(new Date(c.termo_lgpd_em).toLocaleString('pt-BR')) : '') + '</p>' : '') +
+    '<p class="erro" id="cErr"></p><div class="ferr"><button class="btn" type="button" id="cOk">' + (c ? 'Salvar' : 'Cadastrar e gerar acesso') + '</button>' +
+    (c ? '<button class="btn sec" type="button" id="cSenha">Gerar nova senha</button>' + (c.ativo ? '<button class="btn sec" type="button" id="cDesl">Desligar</button>' : '<button class="btn sec" type="button" id="cReat">Reativar</button>') : '') +
+    '<button class="btn sec" type="button" id="cX">Fechar</button></div>';
+  d.showModal();
+  $('cX').onclick = function () { d.close(); };
+  var falha = function (e) { $('cErr').textContent = e.message; d.querySelectorAll('.ferr .btn').forEach(function (b) { b.disabled = false; }); };
+  $('cOk').onclick = function () {
+    var aps = Array.prototype.filter.call(d.querySelectorAll('.rhAp'), function (x) { return x.checked; }).map(function (x) { return x.value; });
+    if (!$('cEsc').value) { $('cErr').textContent = 'Escolha a escala de trabalho.'; return; }
+    this.disabled = true;
+    chamar('portalRhSalvarColaborador', TOKEN, r.empresa.id, { id: c ? c.id : null, nome: $('cNome').value, cpf: $('cCpf').value, pis: $('cPis').value, cargo: $('cCargo').value,
+      admissao: $('cAdm').value, celular: $('cCel').value, email: $('cEmail').value, escala_id: +$('cEsc').value, aparelhos: aps,
+      so_no_local: $('cLocal').checked, externo: $('cExt').checked, biometria: $('cRec').checked ? 'recusou' : 'pendente' })
+      .then(function (x) {
+        var i = -1; RH.emp.colaboradores.forEach(function (y, k) { if (y.id === x.colaborador.id) i = k; });
+        if (i >= 0) RH.emp.colaboradores[i] = x.colaborador; else RH.emp.colaboradores.push(x.colaborador);
+        d.close(); rhDesenharEmpresa();
+        if (x.senha) rhDlgSenha(x.colaborador, x.senha);
+      }).catch(falha);
+  };
+  if ($('cSenha')) $('cSenha').onclick = function () {
+    if (!confirm('Gerar uma senha nova para ' + c.nome + '? A senha atual deixa de funcionar.')) return;
+    chamar('portalRhNovaSenha', TOKEN, c.id).then(function (x) { d.close(); rhDlgSenha(c, x.senha); }).catch(falha);
+  };
+  if ($('cDesl')) $('cDesl').onclick = function () {
+    var dt = prompt('Data do desligamento (dd/mm/aaaa). O modelo do rosto será apagado; as marcações ficam guardadas.', new Date().toLocaleDateString('pt-BR'));
+    if (!dt) return; var p = dt.split('/'); if (p.length !== 3) { $('cErr').textContent = 'Use dd/mm/aaaa.'; return; }
+    chamar('portalRhDesligar', TOKEN, c.id, p[2] + '-' + ('0' + p[1]).slice(-2) + '-' + ('0' + p[0]).slice(-2)).then(function () { d.close(); telaRhEmpresa(r.empresa.id, 'colab'); }).catch(falha);
+  };
+  if ($('cReat')) $('cReat').onclick = function () { chamar('portalRhReativar', TOKEN, c.id).then(function () { d.close(); telaRhEmpresa(r.empresa.id, 'colab'); }).catch(falha); };
+}
+function rhDlgSenha(c, senha) {
+  var d = rhDlg(), cel = String(c.celular || '').replace(/\D/g, '');
+  var msg = 'Olá, ' + c.nome.split(' ')[0] + '! Seu acesso ao ponto eletrônico Farol Ponto: login ' + c.login + ' · senha ' + senha + '. No primeiro acesso você troca a senha e cadastra seu rosto.';
+  d.innerHTML = '<h2>Acesso de ' + esc(c.nome) + '</h2>' +
+    '<p class="nota">Anote ou envie agora: <b>a senha não aparece de novo.</b> No primeiro acesso o colaborador troca a senha, aceita o termo da biometria e cadastra o rosto.</p>' +
+    '<div class="rh-senha"><div><span class="sub">Login</span><b class="m">' + esc(c.login) + '</b></div><div><span class="sub">Senha inicial</span><b class="m">' + esc(senha) + '</b></div></div>' +
+    '<div class="ferr">' + (cel ? '<a class="btn" target="_blank" rel="noopener" href="https://wa.me/55' + cel + '?text=' + encodeURIComponent(msg) + '">Enviar pelo WhatsApp</a>' : '') +
+    '<button class="btn sec" type="button" id="sCop">Copiar mensagem</button><button class="btn sec" type="button" id="sX">Fechar</button></div>';
+  d.showModal();
+  $('sX').onclick = function () { d.close(); };
+  $('sCop').onclick = function () { try { navigator.clipboard.writeText(msg); this.textContent = 'Copiado'; } catch (e) {} };
+}
+
+// escalas
+function rhAbaEscalas() {
+  var r = RH.emp;
+  $('rhCorpo').innerHTML = '<div class="cab"><p class="sub">Desde 16/12/2026 a regra geral é a 5x2: duas folgas por semana e até 42 horas semanais (40 horas a partir de 16/12/2027). 6x1, 12x36 e outras distribuições só como regime especial previsto em acordo ou convenção coletiva.</p>' +
+    '<button type="button" class="btn" id="rhNovaEsc">+ Nova escala</button></div>' +
+    (r.escalas.length ? '<div class="rh-escs">' + r.escalas.map(function (s) {
+      var a = s.analise, semana = s.tipo === 'ciclo'
+        ? '<p class="sub">Ciclo ' + (s.ciclo.trabalho_h || '?') + 'x' + (s.ciclo.folga_h || '?') + ' · ' + esc(s.ciclo.e1 || '') + '–' + esc(s.ciclo.s2 || s.ciclo.s1 || '') + ' · início ' + esc((s.ciclo.data_base || '').split('-').reverse().join('/')) + '</p>'
+        : '<div class="rh-sem">' + s.dias.map(function (d, i) { return '<span class="' + (d.trabalha ? 'on' : '') + '"><b>' + RH_DIAS[i] + '</b>' + (d.trabalha ? esc(d.e1) + '<br>' + esc(d.s2 || d.s1) : 'folga') + '</span>'; }).join('') + '</div>';
+      return '<button type="button" class="rh-esc" data-id="' + s.id + '"><div class="rh-esc-t"><b>' + esc(s.nome) + '</b>' + (s.regime_especial ? '<span class="pill info">regime especial</span>' : '') + (s.ativo ? '' : '<span class="pill bad">inativa</span>') +
+        '<span class="pill">' + rhFmt(a.semanalMin) + '/semana</span></div>' + semana +
+        (a.erros.length ? '<p class="erro">' + a.erros.map(esc).join('<br>') + '</p>' : '') + (a.avisos.length ? '<p class="nota">' + a.avisos.map(esc).join('<br>') + '</p>' : '') + '</button>';
+    }).join('') + '</div>' : '<div class="card vazio">Nenhuma escala. Clique em "Nova escala" e comece por um modelo pronto.</div>');
+  $('rhNovaEsc').onclick = function () { rhDlgModelo(); };
+  document.querySelectorAll('.rh-esc').forEach(function (b) { b.onclick = function () { rhDlgEscala(RH.emp.escalas.filter(function (s) { return s.id === +b.dataset.id; })[0]); }; });
+}
+function rhDlgModelo() {
+  var d = rhDlg(), ms = RH.emp.modelos;
+  d.innerHTML = '<h2>Nova escala: comece por um modelo</h2><div class="rh-mods">' + ms.map(function (m, i) {
+    return '<button type="button" class="rh-mod" data-i="' + i + '"><b>' + esc(m.nome) + '</b><span class="sub">' + esc(m.nota) + '</span></button>'; }).join('') +
+    '<button type="button" class="rh-mod" data-i="-1"><b>Em branco</b><span class="sub">Monte os horários do zero.</span></button></div>' +
+    '<div class="ferr"><button class="btn sec" type="button" id="mX">Cancelar</button></div>';
+  d.showModal();
+  $('mX').onclick = function () { d.close(); };
+  d.querySelectorAll('.rh-mod').forEach(function (b) {
+    b.onclick = function () {
+      var i = +b.dataset.i, m = i >= 0 ? JSON.parse(JSON.stringify(ms[i])) : { nome: '', tipo: 'semanal', dias: RH_DIAS.map(function () { return { trabalha: false }; }) };
+      delete m.chave; delete m.nota; m.tolerancia_min = 5; m.ativo = true; rhDlgEscala(m);
+    };
+  });
+}
+function rhDlgEscala(s) {
+  var d = rhDlg(), ciclo = s.tipo === 'ciclo', c = s.ciclo || {};
+  var hora = function (id, v) { return '<input type="time" id="' + id + '" value="' + esc(v || '') + '">'; };
+  d.innerHTML = '<h2>' + (s.id ? 'Editar escala' : 'Nova escala') + '</h2>' +
+    '<div class="rh-g2"><label class="rh-l2">Nome da escala<input id="rheNome" value="' + esc(s.nome || '') + '" placeholder="ex.: 5x2 caixa manhã"></label>' +
+    '<label>Tolerância por marcação (minutos)<input id="eTol" type="number" min="0" max="10" value="' + (s.tolerancia_min != null ? s.tolerancia_min : 5) + '"></label>' +
+    '<label class="chave" style="align-self:end"><input type="checkbox" id="eAtiva"' + (s.ativo !== false ? ' checked' : '') + '>Escala ativa</label></div>' +
+    (ciclo
+      ? '<fieldset class="rh-fs"><legend>Ciclo</legend><div class="rh-g4"><label>Horas de trabalho<input id="cT" type="number" value="' + esc(c.trabalho_h || 12) + '"></label><label>Horas de folga<input id="cF" type="number" value="' + esc(c.folga_h || 36) + '"></label>' +
+        '<label class="rh-l2">Primeiro dia de trabalho do ciclo<input id="cB" type="date" value="' + esc(c.data_base || '') + '"></label>' +
+        '<label>Entrada' + hora('cE1', c.e1) + '</label><label>Saída intervalo' + hora('cS1', c.s1) + '</label><label>Volta intervalo' + hora('cE2', c.e2) + '</label><label>Saída' + hora('cS2', c.s2) + '</label></div></fieldset>'
+      : '<div class="tbl"><table class="rh-dias"><thead><tr><th>Dia</th><th>Trabalha</th><th>Entrada</th><th>Saída intervalo</th><th>Volta intervalo</th><th>Saída</th><th>Horas</th></tr></thead><tbody>' +
+        RH_DIAS.map(function (n, i) { var x = (s.dias || [])[i] || { trabalha: false };
+          return '<tr data-i="' + i + '"><td><b>' + n + '</b></td><td><input type="checkbox" class="dT"' + (x.trabalha ? ' checked' : '') + ' aria-label="Trabalha ' + n + '"></td>' +
+            '<td>' + hora('d' + i + 'e1', x.e1) + '</td><td>' + hora('d' + i + 's1', x.s1) + '</td><td>' + hora('d' + i + 'e2', x.e2) + '</td><td>' + hora('d' + i + 's2', x.s2) + '</td><td class="dH"></td></tr>'; }).join('') +
+        '</tbody><tfoot><tr><td colspan="6"><b>Total na semana</b></td><td id="dTot"></td></tr></tfoot></table></div>') +
+    '<fieldset class="rh-fs"><legend>Regime especial</legend><label class="chave"><input type="checkbox" id="eEsp"' + (s.regime_especial ? ' checked' : '') + '>Previsto em acordo individual escrito, acordo ou convenção coletiva (ex.: 12x36, 6x1 de categoria específica)</label>' +
+    '<label>Base legal (número do acordo ou convenção, cláusula)<input id="eBase" value="' + esc(s.base_legal || '') + '"></label></fieldset>' +
+    '<div id="eAnal"></div><p class="erro" id="eErr"></p>' +
+    '<div class="ferr"><button class="btn" type="button" id="eOk">Salvar escala</button><button class="btn sec" type="button" id="eX">Cancelar</button></div>';
+  d.showModal();
+  $('eX').onclick = function () { d.close(); };
+  var mins = function (h) { return /^\d\d:\d\d$/.test(h || '') ? +h.slice(0, 2) * 60 + +h.slice(3) : NaN; };
+  var span = function (a, b) { return b >= a ? b - a : b + 1440 - a; };
+  var ler = function () {
+    var x = { id: s.id || null, nome: $('rheNome').value, tipo: ciclo ? 'ciclo' : 'semanal', tolerancia_min: +$('eTol').value, ativo: $('eAtiva').checked, regime_especial: $('eEsp').checked, base_legal: $('eBase').value };
+    if (ciclo) x.ciclo = { trabalho_h: +$('cT').value, folga_h: +$('cF').value, data_base: $('cB').value, e1: $('cE1').value, s1: $('cS1').value, e2: $('cE2').value, s2: $('cS2').value };
+    else x.dias = RH_DIAS.map(function (n, i) { var tr = d.querySelector('tr[data-i="' + i + '"]'), t = tr.querySelector('.dT').checked;
+      return t ? { trabalha: true, e1: $('d' + i + 'e1').value, s1: $('d' + i + 's1').value, e2: $('d' + i + 'e2').value, s2: $('d' + i + 's2').value } : { trabalha: false }; });
+    return x;
+  };
+  var somar = function () {
+    if (ciclo) return; var tot = 0;
+    RH_DIAS.forEach(function (n, i) {
+      var tr = d.querySelector('tr[data-i="' + i + '"]'), t = tr.querySelector('.dT').checked;
+      tr.querySelectorAll('input[type=time]').forEach(function (inp) { inp.disabled = !t; });
+      var e1 = mins($('d' + i + 'e1').value), s1 = mins($('d' + i + 's1').value), e2 = mins($('d' + i + 'e2').value), s2 = mins($('d' + i + 's2').value), m = 0;
+      if (t && !isNaN(e1) && !isNaN(s1)) { m = span(e1, s1); if (!isNaN(e2) && !isNaN(s2)) m += span(e2, s2); }
+      tr.querySelector('.dH').textContent = t ? rhFmt(m) : 'folga'; tot += m;
+    });
+    var lim = (RH.emp.regraEscalas || RH.emp.regra).limiteSemMin;
+    $('dTot').innerHTML = '<b style="color:' + (tot > lim && !$('eEsp').checked ? 'var(--bad)' : 'inherit') + '">' + rhFmt(tot) + '</b> <span class="sub">limite ' + rhFmt(lim) + '</span>';
+  };
+  d.querySelectorAll('input').forEach(function (inp) { inp.addEventListener('input', somar); inp.addEventListener('change', somar); });
+  somar();
+  $('eOk').onclick = function () {
+    var b = this; b.disabled = true; $('eErr').textContent = ''; $('eAnal').innerHTML = '';
+    chamar('portalRhSalvarEscala', TOKEN, RH.emp.empresa.id, ler()).then(function (res) {
+      b.disabled = false;
+      if (!res.ok) { $('eAnal').innerHTML = '<div class="card rh-alerta"><b>Não foi salva. Corrija:</b><ul class="lst">' + res.analise.erros.map(function (t) { return '<li>' + esc(t) + '</li>'; }).join('') + '</ul></div>'; return; }
+      d.close(); telaRhEmpresa(RH.emp.empresa.id, 'escalas');
+    }).catch(function (e) { b.disabled = false; $('eErr').textContent = e.message; });
+  };
+}
+
+// dados da empresa
+function rhAbaDados() {
+  var e = RH.emp.empresa, c = e.config || {}, g = c.geocerca || {};
+  $('rhCorpo').innerHTML = '<div class="card rh-form"><div class="rh-g2">' +
+    '<label class="rh-l2">Razão social (sai no comprovante de ponto)<input id="dRaz" value="' + esc(e.razao || e.cliente) + '"></label>' +
+    '<label>CNPJ (ou CPF do empregador)<input id="dCnpj" inputmode="numeric" value="' + esc(e.cnpj || '') + '"></label>' +
+    '<label>CEI / CAEPF / CNO (se houver)<input id="dCei" value="' + esc(e.cei_caepf_cno || '') + '"></label>' +
+    '<label>Tolerância geral por marcação (minutos, até 10 no dia)<input id="dTol" type="number" min="0" max="10" value="' + (c.tolerancia_min != null ? c.tolerancia_min : 5) + '"></label></div>' +
+    '<fieldset class="rh-fs"><legend>Local de trabalho (geocerca)</legend><div class="rh-g4">' +
+    '<label>Latitude<input id="dLat" value="' + esc(g.lat != null ? g.lat : '') + '"></label><label>Longitude<input id="dLng" value="' + esc(g.lng != null ? g.lng : '') + '"></label>' +
+    '<label>Raio (metros)<input id="dRaio" type="number" value="' + esc(g.raio_m || 100) + '"></label>' +
+    '<label style="align-self:end"><button type="button" class="btn sec" id="dAqui">Usar minha localização atual</button></label></div>' +
+    '<p class="nota">Dica: abra esta tela no celular estando na loja e toque em "Usar minha localização atual".</p></fieldset>' +
+    '<fieldset class="rh-fs"><legend>Como o ponto confirma a pessoa</legend><div class="ferr">' +
+    '<label class="chave"><input type="checkbox" id="dRosto"' + (c.exige_rosto !== false ? ' checked' : '') + '>Reconhecimento facial com prova de vida</label>' +
+    '<label class="chave"><input type="checkbox" id="dPin"' + (c.permite_pin !== false ? ' checked' : '') + '>Permitir PIN para quem recusar a biometria</label></div></fieldset>' +
+    '<p class="erro" id="dErr"></p><p class="nota ok" id="dOkMsg"></p><div class="ferr"><button type="button" class="btn" id="dOk">Salvar</button></div></div>';
+  $('dAqui').onclick = function () {
+    if (!navigator.geolocation) { $('dErr').textContent = 'Este navegador não informa a localização.'; return; }
+    navigator.geolocation.getCurrentPosition(function (p) { $('dLat').value = p.coords.latitude.toFixed(6); $('dLng').value = p.coords.longitude.toFixed(6); },
+      function () { $('dErr').textContent = 'Não foi possível pegar a localização (permita o acesso no navegador).'; }, { enableHighAccuracy: true, timeout: 15000 });
+  };
+  $('dOk').onclick = function () {
+    var b = this; b.disabled = true; $('dErr').textContent = ''; $('dOkMsg').textContent = '';
+    var lat = $('dLat').value.replace(',', '.'), lng = $('dLng').value.replace(',', '.');
+    chamar('portalRhSalvarEmpresa', TOKEN, e.id, { razao: $('dRaz').value, cnpj: $('dCnpj').value, cei_caepf_cno: $('dCei').value,
+      config: { tolerancia_min: +$('dTol').value, exige_rosto: $('dRosto').checked, permite_pin: $('dPin').checked, geocerca: lat && lng ? { lat: +lat, lng: +lng, raio_m: +$('dRaio').value } : null } })
+      .then(function () { b.disabled = false; $('dOkMsg').textContent = 'Salvo.'; chamar('portalRhEmpresa', TOKEN, e.id).then(function (r) { RH.emp = r; }); })
+      .catch(function (x) { b.disabled = false; $('dErr').textContent = x.message; });
+  };
 }
 
 /* ---------------- tela 1: clientes ---------------- */
@@ -3272,7 +3586,7 @@ function guiaAuto() {
   }
 
   /* ---------------- calculadoras (SN e LP) ---------------- */
-  window.VERSAO_PORTAL = '1.47';
+  window.VERSAO_PORTAL = '1.48';
   window.BASE_CALC = /(^|\.)github\.io$|^farol\.test$/.test(location.hostname) ? 'calc/' : 'https://cpusiscode.github.io/FAROL.CONTABIL/calc/';
   var CALC_SEL = null;
   function quadro(regime, id) {

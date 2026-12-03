@@ -59,9 +59,24 @@ registro de acessos com IP; CSP no portal publicado (`ferramentas/publicar_porta
 
 - Depois do login, todo usuário cai na tela **Para onde você quer ir?** com três bolhas: **Fiscal**, **RH** e **BPO Financeiro**. O botão **Início** do menu volta para ela.
 - **Fiscal** abre o que o portal já tinha (Central para a CPUSIS; painel, clientes ou "Minha empresa" para os outros perfis).
-- **BPO Financeiro** (portal 1.47): por enquanto todos veem a tela **Em breve** (`podeBPO()`). Só a equipe CPUSIS com o módulo `bpo` continua entrando no financeiro, pelo menu de cima, para operar o piloto.
+- **BPO Financeiro** e **RH** (portal 1.48): só a equipe CPUSIS entra (`podeBPO()`, `podeRH()`); os demais veem a tela **Em breve**.
 - Na tela das bolhas e no aviso **Em breve** o cabeçalho não mostra o menu (só nome, Minha senha, Ajuda e Sair); o menu volta ao entrar em Fiscal ou BPO Financeiro (portal 1.46).
 - **RH** ainda está em construção: por enquanto todos veem a tela **Em breve** (`podeRH()` em `Portal.html`).
+
+## RH — colaboradores, escalas e ponto eletrônico (desde 03/12/2026, portal 1.48)
+
+Liberado **só para a equipe CPUSIS** (perfis admin e cpusis); os demais veem a tela **Em breve**. O BPO Financeiro também ficou só para a CPUSIS.
+
+- **Etapa 1 (no ar):** ativar o RH por cliente, dados do empregador (razão, CNPJ, CEI/CAEPF/CNO, geocerca, rosto/PIN), **escalas** e **colaboradores**
+  (login do app de ponto = CPF; senha inicial gerada e mostrada uma vez; desligamento apaga o modelo do rosto).
+- **Escalas e a EC 141/2026:** a função `validarEscala` (`supabase/functions/farol/rh.ts`) confere as escalas pela regra da 5x2 desde já
+  (vale a partir de 16/12/2026): 2 folgas por semana, até 42 h semanais (40 h a partir de 16/12/2027), intervalo de 1 h acima de 6 h e de 15 min de 4 a 6 h (art. 71 CLT),
+  11 h entre jornadas (art. 66), no máximo 10 h no dia, aviso acima de 8 h (exige acordo de compensação) e domingo no comércio (Lei 10.101/2000, art. 6º).
+  6x1, 12x36 e outras distribuições só como **regime especial** com base legal (acordo/convenção). Divisores do salário-hora: 220 / 210 / 200.
+- **Banco** (`20261203_0015_rh.sql`): `rh_empresas`, `rh_escalas`, `rh_colaboradores`, `rh_biometria` (só o vetor do rosto), `rh_marcacoes`
+  (imutáveis por gatilho; NSR por empresa em `rh_nsr`; hash encadeado), `rh_ajustes` (tratamento de ponto), `rh_feriados` (nacionais 2026–2027), `rh_fechamentos`.
+- **Próximas etapas:** app de ponto do funcionário (celular/tablet/PC, rosto com prova de vida, GPS, comprovante PAdES), painel do dia,
+  ocorrências e banco de horas, fechamento do mês com AFD e AEJ (CAdES). O ponto só vale como oficial depois do registro do programa no INPI.
 
 ## Pendências concluídas à mão e clientes sem informação do mês (26/11/2026)
 
