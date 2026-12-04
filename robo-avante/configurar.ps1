@@ -99,7 +99,7 @@ function Configurar {
   Info 'O robô usa o Edge com o login deste usuário do Windows.'
   Info 'Para rodar mesmo com o Windows bloqueado ou sem ninguém logado, informe a senha deste usuário do Windows.'
   $senhaWin = PerguntarSenha ('Senha do Windows do usuário ' + $env:USERNAME + ' (Enter = rodar só com o usuário logado)')
-  $acao = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument ('-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + (Join-Path $BASE 'rodar.ps1') + '"') -WorkingDirectory $BASE
+  $acao = New-ScheduledTaskAction -Execute (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') -Argument ('-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + (Join-Path $BASE 'rodar.ps1') + '"') -WorkingDirectory $BASE
   $quando = New-ScheduledTaskTrigger -Daily -At '01:30'
   $conf = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -WakeToRun -ExecutionTimeLimit (New-TimeSpan -Hours 8) -MultipleInstances IgnoreNew
   $usr = "$env:USERDOMAIN\$env:USERNAME"
@@ -119,7 +119,7 @@ function Configurar {
   $cp = [ordered]@{ receptorUrl = $RECEPTOR_URL; senha = $senha; sistema = 'lc'; vigia = $false; empresas = @() }
   [IO.File]::WriteAllText((Join-Path $proc 'config.json'), ($cp | ConvertTo-Json -Depth 4), $UTF8)
   try { & icacls.exe (Join-Path $proc 'config.json') /inheritance:r /grant:r '*S-1-5-18:F' '*S-1-5-32-544:F' /C /Q | Out-Null } catch { }
-  $acaoP = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument ('-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + (Join-Path $proc 'lcxml.ps1') + '" -Manuais')
+  $acaoP = New-ScheduledTaskAction -Execute (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') -Argument ('-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + (Join-Path $proc 'lcxml.ps1') + '" -Manuais')
   $quandoP = @((New-ScheduledTaskTrigger -Daily -At '04:30'), (New-ScheduledTaskTrigger -Daily -At '12:30'))
   Register-ScheduledTask -TaskName $TAREFA_PROC -Action $acaoP -Trigger $quandoP -Principal (New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest) -Settings (New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Hours 5) -MultipleInstances IgnoreNew) -Force -ErrorAction Stop | Out-Null
   if (-not (Get-ScheduledTask -TaskName $TAREFA_PROC -ErrorAction SilentlyContinue)) { throw 'a tarefa do processador não foi criada no Agendador de Tarefas' }

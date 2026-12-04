@@ -296,7 +296,7 @@ function Envio-Retroativo([string]$pasta, $c, [bool]$ehLc, [int[]]$ids) {
 function Agendar-Retroativo([string]$pasta, [string[]]$lista) {
   $arg = '-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + (Join-Path $pasta 'lcxml.ps1') + '" -SemAtualizar -Meses ' + ($lista -join ',')
   if (Get-Command Register-ScheduledTask -ErrorAction SilentlyContinue) {
-    $acao = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument $arg
+    $acao = New-ScheduledTaskAction -Execute (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') -Argument $arg
     $quando = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(1)
     $quem = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
     $conf = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Hours 72) -MultipleInstances IgnoreNew
@@ -529,12 +529,12 @@ function Copiar-Programa([string]$pasta) {
 }
 function Garantir-Tarefa([string]$pasta) {
   if (-not (Get-Command Register-ScheduledTask -ErrorAction SilentlyContinue)) {   # Windows antigo (7 / 2008): schtasks
-    $tr = 'powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + (Join-Path $pasta 'lcxml.ps1') + '" -Agendado'
+    $tr = '"' + (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') + '" -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + (Join-Path $pasta 'lcxml.ps1') + '" -Agendado'
     & schtasks.exe /Create /F /TN $TAREFA /SC DAILY /ST 00:00 /RU SYSTEM /RL HIGHEST /TR $tr | Out-Null
     if ($LASTEXITCODE -ne 0) { throw 'não consegui criar a tarefa agendada (schtasks)' }
     Ok ('tarefa "' + $TAREFA + '" criada: todo dia à meia-noite'); return
   }
-  $acao = New-ScheduledTaskAction -Execute 'powershell.exe' -Argument ('-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + (Join-Path $pasta 'lcxml.ps1') + '" -Agendado')
+  $acao = New-ScheduledTaskAction -Execute (Join-Path $env:SystemRoot 'System32\WindowsPowerShell\v1.0\powershell.exe') -Argument ('-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + (Join-Path $pasta 'lcxml.ps1') + '" -Agendado')
   $quando = New-ScheduledTaskTrigger -Daily -At '00:00'
   $quem = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
   $conf = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Hours 6) -MultipleInstances IgnoreNew
