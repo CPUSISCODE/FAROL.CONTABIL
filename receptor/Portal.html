@@ -1151,13 +1151,13 @@ function rhCarregarJsPdf() {
 function rhPdfLancamentos(f, fech, bt) {
   if (bt) { bt.disabled = true; bt.dataset.t = bt.textContent; bt.textContent = 'Gerando o PDF…'; }
   rhCarregarJsPdf().then(function () {
-    var doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' }), W = 210, y = 14, verde = [15, 107, 85];
+    var doc = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4' }), W = 210, y = 14, verde = [11, 35, 66];
     var cab = function () {
-      doc.setFillColor(15, 107, 85); doc.rect(0, 0, W, 11, 'F'); doc.setTextColor(255); doc.setFont('helvetica', 'bold'); doc.setFontSize(10);
+      doc.setFillColor(11, 35, 66); doc.rect(0, 0, W, 11, 'F'); doc.setTextColor(255); doc.setFont('helvetica', 'bold'); doc.setFontSize(10);
       doc.text('Farol Ponto · Lançamentos do ponto para a folha', 12, 7); doc.setFont('helvetica', 'normal'); doc.text(f.empresa.cliente + ' · ' + rhMesNome(f.mes), W - 12, 7, { align: 'right' }); doc.setTextColor(30);
     };
     cab(); y = 20;
-    doc.setFont('helvetica', 'bold'); doc.setFontSize(15); doc.setTextColor(15, 107, 85); doc.text('Lançamentos para a folha — ' + rhMesNome(f.mes), 12, y); y += 6;
+    doc.setFont('helvetica', 'bold'); doc.setFontSize(15); doc.setTextColor(11, 35, 66); doc.text('Lançamentos para a folha — ' + rhMesNome(f.mes), 12, y); y += 6;
     doc.setFontSize(9); doc.setTextColor(60); doc.setFont('helvetica', 'normal');
     doc.text('Empregador: ' + f.empresa.razao + ' · CNPJ ' + (f.empresa.cnpj || '—') + ' · Contabilidade: ' + (f.empresa.contabilidade || '—'), 12, y); y += 4.5;
     doc.text('Período: ' + rhDataBr(f.de) + ' a ' + rhDataBr(f.ate) + ' · ' + (f.cfg.regime === 'banco_horas' ? 'Banco de horas' : 'Hora extra') + ' (HE ' + f.cfg.he_util + '% dias úteis, ' + f.cfg.he_descanso + '% domingo/feriado/folga) · tolerância ' + f.cfg.tolerancia_dia + ' min/dia', 12, y); y += 4.5;
@@ -4416,7 +4416,7 @@ function guiaAuto() {
   }
 
   /* ---------------- calculadoras (SN e LP) ---------------- */
-  window.VERSAO_PORTAL = '1.62';
+  window.VERSAO_PORTAL = '1.63';
   // as calculadoras vêm do servidor só depois do login (o código não fica publicado em lugar nenhum)
   var CALC_SEL = null, CALC_URL = {};
   window.portalArquivo = function (nome) { return chamar('portalApp', TOKEN, nome).then(function (r) { return r.texto; }); };
