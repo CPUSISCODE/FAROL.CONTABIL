@@ -146,7 +146,23 @@ tr.apagado td{opacity:.6}
 @media (max-width:900px){.rh-layout{grid-template-columns:1fr}.rh-menu{position:static;grid-column:1;grid-row:1;flex-direction:row;overflow-x:auto;padding:6px}.rh-menu-g{display:none}.rh-menu .tab{white-space:nowrap;width:auto}.rh-dir{grid-column:1;grid-row:2}}
 /* cliente: menu lateral por grupos (portal 1.60) */
 .cli-corpo{display:grid;grid-template-columns:232px minmax(0,1fr);gap:16px;align-items:start}
-.cli-corpo>#conteudo{min-width:0;display:grid;gap:14px;align-content:start}
+.cli-corpo>.cli-dir{min-width:0;display:grid;gap:14px;align-content:start}
+.cli-dir>#conteudo{min-width:0;display:grid;gap:14px;align-content:start}
+/* menu recolhido (1.73): só os ícones, a tela ganha largura */
+.cli-corpo{transition:grid-template-columns .2s ease}
+.cli-corpo.recolhido{grid-template-columns:58px minmax(0,1fr)}
+.lado .rec{display:flex;align-items:center;justify-content:flex-end;gap:6px;border:0;background:transparent;color:var(--muted);font-size:12px;padding:4px 8px 8px;cursor:pointer;width:100%}
+.lado .rec:hover{color:var(--brand)}
+.lado svg.ic{width:18px;height:18px;flex:none;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.lado .tab{display:flex!important;align-items:center;gap:9px}
+.lado .gh svg.ic{color:var(--brand)}
+.cli-corpo.recolhido .lado{padding:6px 4px}
+.cli-corpo.recolhido .lado .gh,.cli-corpo.recolhido .lado .tab .nm,.cli-corpo.recolhido .lado .tab .t,.cli-corpo.recolhido .lado .rec .nm{display:none}
+.cli-corpo.recolhido .lado .rec{justify-content:center}
+.cli-corpo.recolhido .lado .itens{display:grid!important;gap:2px;padding:4px 0;border-bottom:1px solid var(--line)}
+.cli-corpo.recolhido .lado .g:last-child .itens{border-bottom:0}
+.cli-corpo.recolhido .lado .tab{justify-content:center;padding:9px 0}
+@media (max-width:900px){.lado .rec{display:none}.cli-corpo.recolhido{grid-template-columns:minmax(0,1fr)}.cli-corpo.recolhido .lado .gh{display:flex}.cli-corpo.recolhido .lado .tab .nm{display:inline}}
 .lado{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px;position:sticky;top:78px;display:grid;gap:2px}
 .lado .gh{display:flex;align-items:center;gap:8px;width:100%;border:0;background:transparent;padding:10px;border-radius:8px;font-weight:600;color:var(--ink);cursor:pointer;text-align:left}
 .lado .gh:hover{background:var(--soft)}
@@ -155,7 +171,7 @@ tr.apagado td{opacity:.6}
 .lado .g.ativo .gh{color:var(--brand)}
 .lado .itens{display:none;padding:0 0 6px}
 .lado .g.aberto .itens{display:grid;gap:1px}
-.lado .tab{display:block;width:100%;text-align:left;border:0;border-radius:7px;padding:7px 10px 7px 22px;color:var(--ink);font-weight:500;white-space:normal}
+.lado .tab{display:block;width:100%;text-align:left;border:0;border-radius:7px;padding:7px 10px 7px 14px;color:var(--ink);font-weight:500;white-space:normal}
 .lado .tab:hover{background:var(--soft)}
 .lado .tab[aria-selected=true]{background:var(--brand-soft);color:var(--brand);font-weight:600;box-shadow:inset 3px 0 0 var(--gold)}
 .lado .tab .t{font-size:10px;background:var(--gold-soft);color:var(--warn);border-radius:8px;padding:0 6px;margin-left:4px}
@@ -3440,6 +3456,7 @@ function telaCliente() {
     (USA_BANCO && mod('reuniao') && !DADOS.empresa ? '<button class="btn sec" id="bReuniao" type="button" title="Tela de apresentação para reunião com o cliente (TV, tablet ou notebook)">Modo Reunião</button>' : '') +
     '<button class="btn sec" id="bImprimir" type="button" title="Imprime a aba aberta ou salva em PDF, com a logo da CPUSIS">Imprimir / PDF</button>' +
     (mod('xml') ? '<button class="btn" id="bZip" type="button">Baixar XML do mês (ZIP)</button>' : '') + '<span id="roboCli"></span><div class="barra hidden" id="barra"><i></i></div><span class="sub" id="zipInfo"></span></div></div>' +
+    '<div class="cli-corpo"><div class="lado-col"><button type="button" class="lado-bt" id="ladoBt"></button><nav class="lado" id="ladoCli" aria-label="Seções do cliente"></nav></div><div class="cli-dir">' +
     '<div class="kpis">' +
       kpi('NF-e emitidas', 'R$ ' + brl(nfe.valor), int(nfe.qtd) + ' notas · ' + int(nfe.canceladas) + ' canceladas') +
       kpi('NFC-e', 'R$ ' + brl(nfce.valor), int(nfce.qtd) + ' cupons · ' + int(nfce.canceladas) + ' cancelados') +
@@ -3448,7 +3465,7 @@ function telaCliente() {
       kpi('Devoluções', int((r.devolucoes || []).length), 'R$ ' + brl((r.devolucoes || []).reduce(function (a, d) { return a + d.valor; }, 0))) +
       kpi('CT-e / MDF-e', int((r.cte || {}).qtd) + ' / ' + int(r.mdfe), 'CT-e: R$ ' + brl((r.cte || {}).valor)) +
     '</div>' + '<div id="pendCli"></div>' +
-    '<div class="cli-corpo"><div><button type="button" class="lado-bt" id="ladoBt"></button><nav class="lado" id="ladoCli" aria-label="Seções do cliente"></nav></div><div id="conteudo"></div></div>';
+    '<div id="conteudo"></div></div></div>';
   $('tela').innerHTML = html;
   if ($('bVoltar')) $('bVoltar').addEventListener('click', telaLista);
   $('bImprimir').addEventListener('click', imprimirTela);
@@ -3459,8 +3476,10 @@ function telaCliente() {
   if (typeof roboCliente === 'function') roboCliente();
   if (!abasVisiveis().some(function (a) { return a.id === ATUAL.aba; })) ATUAL.aba = (abasVisiveis()[0] || {}).id;
   GRUPO_ABERTO = grupoDaAba(ATUAL.aba);
+  LADO_RECOLHIDO = !!(typeof PREFS_U !== 'undefined' && PREFS_U.menu_recolhido === '1');
   desenharLado();
   $('ladoCli').addEventListener('click', function (ev) {
+    if (ev.target.closest('#ladoRec')) { LADO_RECOLHIDO = !LADO_RECOLHIDO; if (typeof prefSalvar === 'function') prefSalvar('menu_recolhido', LADO_RECOLHIDO ? '1' : ''); desenharLado(); return; }
     var g = ev.target.closest('.gh'); if (g) { GRUPO_ABERTO = GRUPO_ABERTO === g.dataset.g ? '' : g.dataset.g; desenharLado(); return; }
     var b = ev.target.closest('.tab'); if (!b) return; irAba(b.dataset.a);
     $('ladoCli').classList.remove('mostrar');
@@ -3476,6 +3495,26 @@ var GRUPOS_ABAS = [
   ['Reforma tributária', ['rf', 'conf']],
   ['Documentos', ['dev', 'pag', 'xml', 'sped']]
 ], GRUPO_ABERTO = '';
+var ICO_ABA = {
+  dias: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
+  canc: '<circle cx="12" cy="12" r="9"/><path d="M9 9l6 6M15 9l-6 6"/>',
+  apur: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+  trib: '<path d="M19 5L5 19"/><circle cx="7" cy="7" r="2.5"/><circle cx="17" cy="17" r="2.5"/>',
+  pis: '<ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12v6c0 1.7 3.1 3 7 3s7-1.3 7-3v-6"/>',
+  calc: '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8 7h8M8 12h2M14 12h2M8 16h2M14 16h2"/>',
+  prod: '<path d="M21 8l-9-5-9 5 9 5 9-5zM3 8v8l9 5 9-5V8M12 13v8"/>',
+  ncm: '<path d="M20 12l-8 8-9-9V3h8z"/><circle cx="7.5" cy="7.5" r="1.5"/>',
+  cad: '<circle cx="11" cy="11" r="7"/><path d="M21 21l-5-5M8 11l2 2 4-4"/>',
+  rf: '<path d="M3 21h18M5 21V10M19 21V10M9 21v-7M15 21v-7M12 3l9 5H3z"/>',
+  conf: '<path d="M2 12l5 5L18 6M9 17l1 1L22 6"/>',
+  dev: '<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
+  pag: '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/>',
+  xml: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h4"/><path d="M14 3v5h5M19 8v3"/><circle cx="17" cy="17" r="3"/><path d="M21 21l-1.8-1.8"/>',
+  sped: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>'
+};
+var ICO_GRUPO = { 'Visão geral': ICO_ABA.dias, 'Impostos': ICO_ABA.trib, 'Produtos': ICO_ABA.prod, 'Reforma tributária': ICO_ABA.rf, 'Documentos': ICO_ABA.sped, 'Outros': ICO_ABA.cad };
+function icone(d) { return '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">' + (d || ICO_ABA.cad) + '</svg>'; }
+var LADO_RECOLHIDO = false;
 function grupoDaAba(id) { var g = GRUPOS_ABAS.filter(function (x) { return x[1].indexOf(id) >= 0; })[0]; return g ? g[0] : 'Outros'; }
 function desenharLado() {
   var vis = abasVisiveis(), nomes = {}; vis.forEach(function (a) { nomes[a.id] = a.nome; });
@@ -3483,11 +3522,13 @@ function desenharLado() {
   var resto = vis.filter(function (a) { return !usados[a.id]; }).map(function (a) { return a.id; });
   if (resto.length) grupos.push(['Outros', resto]);
   var ativo = grupoDaAba(ATUAL.aba);
-  $('ladoCli').innerHTML = grupos.filter(function (g) { return g[1].length; }).map(function (g) {
-    return '<div class="g' + (g[0] === GRUPO_ABERTO ? ' aberto' : '') + (g[0] === ativo ? ' ativo' : '') + '"><button type="button" class="gh" data-g="' + esc(g[0]) + '" aria-expanded="' + (g[0] === GRUPO_ABERTO) + '">' + esc(g[0]) + '<span class="ar">▶</span></button>' +
+  var corpo = $('ladoCli').closest('.cli-corpo'); if (corpo) corpo.classList.toggle('recolhido', LADO_RECOLHIDO);
+  $('ladoCli').innerHTML = '<button type="button" class="rec" id="ladoRec" title="' + (LADO_RECOLHIDO ? 'Mostrar o menu' : 'Recolher o menu') + '">' + (LADO_RECOLHIDO ? '»' : '<span class="nm">Recolher menu</span> «') + '</button>' + grupos.filter(function (g) { return g[1].length; }).map(function (g) {
+    return '<div class="g' + (g[0] === GRUPO_ABERTO ? ' aberto' : '') + (g[0] === ativo ? ' ativo' : '') + '"><button type="button" class="gh" data-g="' + esc(g[0]) + '" aria-expanded="' + (g[0] === GRUPO_ABERTO) + '">' + icone(ICO_GRUPO[g[0]]) + esc(g[0]) + '<span class="ar">▶</span></button>' +
       '<div class="itens" role="tablist">' + g[1].map(function (id) {
         var nm = nomes[id], teste = / \(teste\)$/.test(nm);
-        return '<button class="tab" role="tab" type="button" data-a="' + id + '" aria-selected="' + (id === ATUAL.aba) + '">' + esc(nm.replace(/ \(teste\)$/, '')) + (teste ? '<span class="t">teste</span>' : '') + '</button>';
+        var limpo = nm.replace(/ \(teste\)$/, '');
+        return '<button class="tab" role="tab" type="button" data-a="' + id + '" title="' + esc(limpo) + '" aria-label="' + esc(limpo) + '" aria-selected="' + (id === ATUAL.aba) + '">' + icone(ICO_ABA[id]) + '<span class="nm">' + esc(limpo) + '</span>' + (teste ? '<span class="t">teste</span>' : '') + '</button>';
       }).join('') + '</div></div>';
   }).join('');
   if ($('ladoBt')) $('ladoBt').innerHTML = '☰ ' + esc(ativo) + ' · ' + esc((nomes[ATUAL.aba] || '').replace(/ \(teste\)$/, '')) + ' ▾';
@@ -4649,7 +4690,7 @@ function guiaAuto() {
   }
 
   /* ---------------- calculadoras (SN e LP) ---------------- */
-  window.VERSAO_PORTAL = '1.72';
+  window.VERSAO_PORTAL = '1.73';
   // as calculadoras vêm do servidor só depois do login (o código não fica publicado em lugar nenhum)
   var CALC_SEL = null, CALC_URL = {};
   window.portalArquivo = function (nome) { return chamar('portalApp', TOKEN, nome).then(function (r) { return r.texto; }); };
