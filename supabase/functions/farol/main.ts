@@ -798,6 +798,30 @@ async function portalPrefSalvar(token: unknown, escopo: unknown, alvo: unknown, 
   return true;
 }
 
+// Triangulação: guarda o resultado da conferência (relatórios da Sefaz × XML × SPED) — os arquivos não sobem
+function donoTri(s: Sessao, alvo: unknown, mes: unknown): { dono: string; mes: string } {
+  if (perfilDe(s) === 'cliente' || s.empresa) throw new Error('A triangulação é feita pela contabilidade.');
+  exigir(s, 'xml');
+  const m = String(mes || ''); if (!mesOk(m)) throw new Error('Mês inválido.');
+  return { dono: donoPref(s, 'cliente', alvo), mes: m };
+}
+async function portalTriSalvar(token: unknown, alvo: unknown, mes: unknown, resultado: unknown) {
+  const s = await sessao(token);
+  const d = donoTri(s, alvo, mes);
+  if (!resultado || typeof resultado !== 'object') throw new Error('Resultado inválido.');
+  if (JSON.stringify(resultado).length > 400000) throw new Error('Resultado grande demais.');
+  erroDb((await db.from('triangulacoes').insert({ dono: d.dono, mes: d.mes, resultado, criado_por: s.login })).error);
+  await logAcesso(s.login, 'triangulacao', d.dono.slice(2) + ' ' + d.mes);
+  return true;
+}
+async function portalTriLista(token: unknown, alvo: unknown, mes: unknown) {
+  const s = await sessao(token);
+  const d = donoTri(s, alvo, mes);
+  const { data, error } = await db.from('triangulacoes').select('criado_em, criado_por, resultado').eq('dono', d.dono).eq('mes', d.mes).order('criado_em', { ascending: false }).limit(10);
+  erroDb(error);
+  return data || [];
+}
+
 // Código do portal: fica no servidor e só vai para o navegador de quem fez login (o repositório é privado).
 const APP_CACHE = new Map<string, string>();
 const APP_ARQS = ['index.html', 'calc/sn.html', 'calc/lp.html', 'calc/motor.js'];
@@ -830,7 +854,7 @@ const NATIVAS: Record<string, (...a: any[]) => Promise<unknown>> = {
   portalAparencia, portalDados, portalResumo, portalIndicadores, portalIndicadoresLote, portalSair, portalEu, portalTrocarSenha, portalNcmBase,
   portalUsuarios, portalSalvarUsuario, portalExcluirUsuario, portalSessoes, portalDerrubarSessoes, portalAuditoria, portalAdmin,
   ...FIN_FUNCOES, portalFinLoginEmpresa, ...COFRE, portalRoboStatus, portalRoboIgnorar, portalPendConcluir, portalPendReabrir, portalClientesAtivos, portalClienteAtivo, portalDuplicados,
-  ...RH, portalSpedContador, portalSpedContadorSalvar, portalPrefs, portalPrefSalvar, portalApp, portalConferirVirada,
+  ...RH, portalSpedContador, portalSpedContadorSalvar, portalPrefs, portalPrefSalvar, portalApp, portalConferirVirada, portalTriSalvar, portalTriLista,
 };
 const REPASSE = new Set(['portalArquivo', 'portalParte', 'portalCriarContabilidade', 'portalCriarCliente', 'portalSalvarRegime', 'portalServidores', 'portalSalvarServidor', 'portalUnificar', 'portalComando']);
 

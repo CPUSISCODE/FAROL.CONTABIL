@@ -111,7 +111,9 @@ tfoot td{font-weight:700;background:var(--soft)}
 tbody tr:hover td{background:var(--soft)}
 .cli{cursor:pointer}
 .pill{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:600;background:var(--brand-soft);color:var(--brand)}
-.pill.warn{background:var(--warn-soft);color:var(--warn)}.pill.bad{background:var(--bad-soft);color:var(--bad)}.pill.info{background:var(--info-soft);color:var(--info)}
+.pill.warn{background:var(--warn-soft);color:var(--warn)}.pill.bad{background:var(--bad-soft);color:var(--bad)}
+.pill.ok{background:var(--ok-soft);color:var(--ok)}.aviso.ok{color:var(--ok)}
+.tri-l{margin:6px 0 0;padding-left:0;list-style:none;display:grid;gap:5px;font-size:13px}.pill.info{background:var(--info-soft);color:var(--info)}
 tr.apagado td{opacity:.6}
 
 /* detalhe */
@@ -514,6 +516,7 @@ dialog.rh-dlg{width:min(860px,calc(100vw - 24px))}.rh-dlg h2{margin:0}
 </section>
 
 <script>/*__APARENCIA__*/</script>
+<script>/*__TRIANGULACAO__*/</script>
 <script>
 /* ---------------- endereço do receptor (usado quando o portal abre pelo GitHub) ---------------- */
 var API_URL = 'https://script.google.com/macros/s/AKfycbwySsHymDOemTCxV-Oe-j4B0xHK1OIOtBDF-KjIdhHA0cf9YmLoUcP3AnRVpgW1AZLU/exec';
@@ -3493,7 +3496,7 @@ var GRUPOS_ABAS = [
   ['Impostos', ['apur', 'trib', 'pis', 'calc']],
   ['Produtos', ['prod', 'ncm', 'cad']],
   ['Reforma tributária', ['rf', 'conf']],
-  ['Documentos', ['dev', 'pag', 'xml', 'sped']]
+  ['Documentos', ['dev', 'pag', 'tri', 'xml', 'sped']]
 ], GRUPO_ABERTO = '';
 var ICO_ABA = {
   dias: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/>',
@@ -3510,6 +3513,7 @@ var ICO_ABA = {
   dev: '<path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
   pag: '<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20M6 15h4"/>',
   xml: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h4"/><path d="M14 3v5h5M19 8v3"/><circle cx="17" cy="17" r="3"/><path d="M21 21l-1.8-1.8"/>',
+  tri: '<path d="M12 3l9 16H3z"/><circle cx="12" cy="3" r="1.6"/><circle cx="21" cy="19" r="1.6"/><circle cx="3" cy="19" r="1.6"/><path d="M9 14l2 2 4-4"/>',
   sped: '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>'
 };
 var ICO_GRUPO = { 'Visão geral': ICO_ABA.dias, 'Impostos': ICO_ABA.trib, 'Produtos': ICO_ABA.prod, 'Reforma tributária': ICO_ABA.rf, 'Documentos': ICO_ABA.sped, 'Outros': ICO_ABA.cad };
@@ -3560,10 +3564,10 @@ var COL = {
 };
 var ABAS = [
   { id: 'dias', nome: 'Dia a dia' }, { id: 'apur', nome: 'Apuração fiscal' }, { id: 'trib', nome: 'Tributação' }, { id: 'ncm', nome: 'NCMs' }, { id: 'pis', nome: 'PIS/COFINS' }, { id: 'prod', nome: 'Produtos' },
-  { id: 'dev', nome: 'Devoluções' }, { id: 'canc', nome: 'Cancelamentos e numeração' }, { id: 'pag', nome: 'Pagamentos' }, { id: 'rf', nome: 'Reforma (IBS/CBS)' }, { id: 'conf', nome: 'Conferência IBS/CBS' }, { id: 'cad', nome: 'Análise fiscal dos produtos' }, { id: 'calc', nome: 'Calculadora' }, { id: 'xml', nome: 'Buscar XML' }, { id: 'sped', nome: 'SPED Fiscal (teste)' }
+  { id: 'dev', nome: 'Devoluções' }, { id: 'canc', nome: 'Cancelamentos e numeração' }, { id: 'pag', nome: 'Pagamentos' }, { id: 'rf', nome: 'Reforma (IBS/CBS)' }, { id: 'conf', nome: 'Conferência IBS/CBS' }, { id: 'cad', nome: 'Análise fiscal dos produtos' }, { id: 'calc', nome: 'Calculadora' }, { id: 'xml', nome: 'Buscar XML' }, { id: 'tri', nome: 'Triangulação' }, { id: 'sped', nome: 'SPED Fiscal (teste)' }
 ];
 var MOD_ABA = { conf: 'conferencia', cad: 'produtos', calc: 'calculadora', xml: 'xml' };
-function abasVisiveis() { return ABAS.filter(function (a) { if (a.id === 'sped') return ehCpusis(); return mod(MOD_ABA[a.id] || 'resumo') && !(DADOS.empresa && a.id === 'apur' && false); }); }
+function abasVisiveis() { return ABAS.filter(function (a) { if (a.id === 'sped') return ehCpusis(); if (a.id === 'tri') return mod('xml') && !DADOS.empresa && DADOS.perfil !== 'cliente'; return mod(MOD_ABA[a.id] || 'resumo') && !(DADOS.empresa && a.id === 'apur' && false); }); }
 var ORIGENS = ['Todas', 'NFe', 'NFCe', 'Compras'];
 var NOME_ORIGEM = { NFe: 'NF-e emitida', NFCe: 'NFC-e', Compras: 'Compra' };
 
@@ -3577,6 +3581,7 @@ function desenharAba() {
   if (a === 'cad') { telaCadastro(c); return; }
   if (a === 'calc') { telaCalcCliente(c); return; }
   if (a === 'sped') { telaSped(c); return; }
+  if (a === 'tri') { telaTri(c); return; }
   var ferr = function (comOrigem, nota) {
     return '<div class="ferr">' + (comOrigem ? '<div class="seg" role="group" aria-label="Origem">' + ORIGENS.map(function (o) { return '<button type="button" data-o="' + o + '" aria-pressed="' + (o === ATUAL.origem) + '">' + (o === 'Todas' ? 'Todas' : NOME_ORIGEM[o]) + '</button>'; }).join('') + '</div>' : '') +
       '<input type="search" id="fTab" placeholder="Filtrar…" aria-label="Filtrar tabela"><button class="btn sec" type="button" id="bCsv">Exportar para Excel (CSV)</button></div>' + (nota ? '<p class="nota">' + nota + '</p>' : '');
@@ -3612,6 +3617,7 @@ function desenharAba() {
 function fmt(tipo, v, x) {
   if (tipo === 'reg') return pillReg(x.regime, x.regimeFonte);
   if (tipo === 'int' && v == null) return '—';
+  if (tipo === 'brl' && v === null) return '—';
   if (tipo === 'brl') return brl(v); if (tipo === 'int') return int(v); if (tipo === 'qtd') return qtd(v);
   if (tipo === 'pct') return pct(v); if (tipo === 'aliq') return aliq(v); if (tipo === 'data') return dataBR(v);
   return esc(v);
@@ -4690,7 +4696,7 @@ function guiaAuto() {
   }
 
   /* ---------------- calculadoras (SN e LP) ---------------- */
-  window.VERSAO_PORTAL = '1.73';
+  window.VERSAO_PORTAL = '1.74';
   // as calculadoras vêm do servidor só depois do login (o código não fica publicado em lugar nenhum)
   var CALC_SEL = null, CALC_URL = {};
   window.portalArquivo = function (nome) { return chamar('portalApp', TOKEN, nome).then(function (r) { return r.texto; }); };
