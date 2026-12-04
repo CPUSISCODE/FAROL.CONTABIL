@@ -121,6 +121,11 @@ Liberado **só para a equipe CPUSIS** (perfis admin e cpusis); os demais veem a 
 - **Banco de horas (aba Banco de horas e no app):** extrato imutável `rh_banco_horas` (crédito, débito, pagamento, desconto, perdão, ajuste manual, estorno). O fechamento grava o movimento do mês;
   no último mês do período (ou na rescisão) o saldo positivo é pago como hora extra e o negativo descontado ou perdoado; acima do limite, paga no próprio mês. O colaborador vê no app o saldo,
   as horas a mais e a menos do mês e as horas de cada dia em **Meu mês**.
+- **RH com a identidade do fiscal (portal 1.72, app 1.2):** a página da empresa usa os mesmos componentes do cliente no fiscal: título e subtítulo no `.cab`, cartões `.kpi2`
+  (colaboradores, solicitações, escalas, horas a mais), menu lateral `.lado` com grupos que abrem ao clicar e o item aberto com a marca dourada (no celular vira botão), estado próprio
+  do RH (`RH.grupo`, `#ladoRh`, `#ladoBtRh`), sem tocar no código do fiscal. O carregamento com o farol (`#clOver`) já vale para o RH porque o RH usa `carregando()`.
+  O app Farol Ponto passou para as cores da Cem Por Um Sistemas (barra marinho com linha dourada, botões no azul da logo), ícone do farol e carregamento com a lanterna e os raios
+  (`ponto/img/`, copiados do carregamento do portal).
 - **Menu da empresa no RH (portal 1.60–1.61):** vertical, à esquerda, começando logo abaixo da contabilidade e do CNPJ (a regra de jornada e a observação ficam na coluna da direita), em três grupos (Cadastro, Calendário, Ponto do mês), com ícones e contadores; no celular vira uma faixa no topo.
 - **Alertas e decisão em lote (portal 1.59):** cada empresa do RH pode ter um **operador responsável** (Dados da empresa; vazio = todos os operadores da CPUSIS).
   A tela inicial não mostra nada: ao entrar no RH aparece a observação com as solicitações aguardando decisão (as das empresas do operador primeiro), com atalho para cada empresa
