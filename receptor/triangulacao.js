@@ -282,16 +282,32 @@
   function dataBr(d) { return d ? d.slice(8, 10) + '/' + d.slice(5, 7) + '/' + d.slice(0, 4) : ''; }
   function periodo(p) { return dataBr(p[0]) + (p[1] !== p[0] ? ' a ' + dataBr(p[1]) : ''); }
 
+  // Fase de teste: todo problema aparece com um código, para o contador mandar a foto da tela
+  var ERROS_TRI = {
+    'TRI-01': 'PDF não reconhecido', 'TRI-02': 'Relatório de outra empresa', 'TRI-03': 'Relatório de outro mês', 'TRI-04': 'SPED não aceito',
+    'TRI-05': 'Falha ao buscar os XML do portal', 'TRI-06': 'Falha na conferência', 'TRI-07': 'Resultado não foi salvo', 'TRI-08': 'Leitura do PDF com falha'
+  };
+  function comCodigo(cod, msg) { var e = new Error(msg); e.codigo = cod; return e; }
+  function caixaErro(cod, msg) {
+    var agora = new Date();
+    return '<div class="tri-erro" role="alert"><b>Erro ' + esc(cod) + ' — ' + esc(ERROS_TRI[cod] || 'Erro') + '</b><div>' + esc(msg) + '</div>' +
+      '<div class="sub">Portal ' + esc(window.VERSAO_PORTAL || '') + ' · ' + esc(agora.toLocaleString('pt-BR')) + ' · ' + esc((ATUAL.u && ATUAL.u.cliente) || '') + ' · ' + esc(ATUAL.mes || '') + '</div>' +
+      '<div class="tri-foto">📷 Tire uma foto desta tela, destacando este erro, e envie para a Cem Por Um Sistemas. Assim corrigimos rápido.</div></div>';
+  }
+
   window.telaTri = function (c) {
     var u = ATUAL.u, mes = ATUAL.mes, cnpj = soDig(RESUMO && RESUMO.cnpj), reg = regimeCod(u), lp = /PRESUMIDO|REAL|NORMAL/.test(reg);
-    c.innerHTML = '<div class="card"><h2>Triangulação de ' + esc(nomeMes(mes)) + '</h2>' +
+    c.innerHTML = '<div class="tri-teste"><b>🧪 Em teste</b> — Esta conferência está em fase de testes. Use e confira o resultado: se aparecer algum erro ou algo que não pareça certo, tire uma foto da tela mostrando o código do erro e envie para a Cem Por Um Sistemas.</div>' +
+      '<div class="card"><h2>Triangulação de ' + esc(nomeMes(mes)) + '</h2>' +
       '<p class="nota">Confere, nota por nota, os relatórios de emissões da Sefaz com os XML que estão no portal' + (lp ? ' e com o SPED Fiscal transmitido' : '') +
       ': chave, número, data, valor e situação. Baixe na Sefaz os relatórios do mês (NF-e emitidas, NF-e recebidas e NFC-e, de cada quinzena) em PDF e suba todos aqui de uma vez.' +
       ' Os arquivos são lidos aqui no seu navegador e não ficam guardados: só o resultado da conferência fica salvo no portal.</p>' +
-      '<div class="filtros"><label for="triPdf">Relatórios da Sefaz (PDF)<input type="file" id="triPdf" accept="application/pdf,.pdf" multiple></label>' +
-      '<label for="triSped">SPED Fiscal transmitido (.txt)' + (lp ? ' — Lucro Presumido/Real' : ' — opcional') + '<input type="file" id="triSped" accept=".txt,text/plain"></label></div>' +
+      '<div class="tri-arqs"><div><div class="sub">1. Relatórios da Sefaz (PDF)</div><label class="btn sec tri-arq">📄 Escolher os PDFs<input type="file" id="triPdf" accept="application/pdf,.pdf" multiple></label><div class="tri-nomes" id="triPdfN">nenhum arquivo escolhido</div></div>' +
+      '<div><div class="sub">2. SPED Fiscal transmitido (.txt)' + (lp ? ' — Lucro Presumido/Real' : ' — opcional') + '</div><label class="btn sec tri-arq">🗂 Escolher o SPED<input type="file" id="triSped" accept=".txt,text/plain"></label><div class="tri-nomes" id="triSpedN">nenhum arquivo escolhido</div></div></div>' +
       '<div class="ferr"><button class="btn" type="button" id="triIr">Conferir</button><div class="barra hidden" id="triBarra"><i></i></div><span class="sub" id="triInfo"></span></div></div>' +
-      '<div id="triRes"></div><div class="card"><h2>Conferências já feitas neste mês</h2><div id="triHist" class="nota">Carregando…</div></div>';
+      '<div id="triErro"></div><div id="triRes"></div><div class="card"><h2>Conferências já feitas neste mês</h2><div id="triHist" class="nota">Carregando…</div></div>';
+    var nomes = function (inp, alvoN) { var l = Array.prototype.slice.call(inp.files || []); $(alvoN).innerHTML = l.length ? l.map(function (f) { return '✔ ' + esc(f.name); }).join('<br>') : 'nenhum arquivo escolhido'; };
+    $('triPdf').onchange = function () { nomes(this, 'triPdfN'); }; $('triSped').onchange = function () { nomes(this, 'triSpedN'); };
     var info = function (t, p) { if (!$('triInfo')) return; $('triInfo').textContent = t; var b = $('triBarra'); if (p == null) b.classList.add('hidden'); else { b.classList.remove('hidden'); b.firstChild.style.width = Math.round(100 * p) + '%'; } };
     var historico = function () {
       chamar('portalTriLista', TOKEN, alvo(u), mes).then(function (l) {
@@ -310,39 +326,40 @@
       var bt = this, pdfs = Array.prototype.slice.call($('triPdf').files || []), sp = ($('triSped').files || [])[0];
       if (!pdfs.length) { info('Escolha os relatórios da Sefaz em PDF.', null); return; }
       if (!cnpj) { info('O CNPJ do cliente não foi identificado neste mês.', null); return; }
-      bt.disabled = true;
+      bt.disabled = true; $('triErro').innerHTML = ''; $('triRes').innerHTML = '';
       var rels = [], avisos = [], sped = null, i = 0;
       var lerProx = function () {
         if (i >= pdfs.length) return Promise.resolve();
         var f = pdfs[i++]; info('Lendo ' + f.name + '…', 0.3 * i / pdfs.length);
         return T.lerRelatorio(f).then(function (R) {
-          if (!R.docs.length && !R.rodape) avisos.push(f.name + ': nenhuma nota reconhecida. Confira se é o relatório de notas da Sefaz.');
-          else if (R.cnpj && R.cnpj !== cnpj) avisos.push(f.name + ': é de outra empresa (CNPJ ' + fmtDoc(R.cnpj) + ') e ficou de fora.');
-          else if (R.ini && R.ini.slice(0, 7) !== mes) avisos.push(f.name + ': é de ' + periodo([R.ini, R.fim]) + ', fora de ' + nomeMes(mes) + ', e ficou de fora.');
+          if (!R.docs.length && !R.rodape) avisos.push('[TRI-01] ' + f.name + ': nenhuma nota reconhecida. Confira se é o relatório de notas da Sefaz.');
+          else if (R.cnpj && R.cnpj !== cnpj) avisos.push('[TRI-02] ' + f.name + ': é de outra empresa (CNPJ ' + fmtDoc(R.cnpj) + ') e ficou de fora.');
+          else if (R.ini && R.ini.slice(0, 7) !== mes) avisos.push('[TRI-03] ' + f.name + ': é de ' + periodo([R.ini, R.fim]) + ', fora de ' + nomeMes(mes) + ', e ficou de fora.');
           else rels.push(R);
-        }).catch(function (e) { avisos.push(f.name + ': ' + e.message); }).then(lerProx);
+        }).catch(function (e) { avisos.push('[' + (/leitor de PDF/.test(e.message) ? 'TRI-08' : 'TRI-01') + '] ' + f.name + ': ' + e.message); }).then(lerProx);
       };
       lerProx().then(function () {
         if (!sp) return;
         info('Lendo o SPED…', 0.32);
         return T.lerSped(sp).then(function (S) {
-          if (soDig(S.cnpj) !== cnpj) avisos.push(sp.name + ': o SPED é de outra empresa (CNPJ ' + fmtDoc(S.cnpj) + ') e ficou de fora.');
-          else if (S.ini.slice(0, 7) !== mes) avisos.push(sp.name + ': o SPED é de ' + periodo([S.ini, S.fim]) + ' e ficou de fora.');
+          if (soDig(S.cnpj) !== cnpj) avisos.push('[TRI-04] ' + sp.name + ': o SPED é de outra empresa (CNPJ ' + fmtDoc(S.cnpj) + ') e ficou de fora.');
+          else if (S.ini.slice(0, 7) !== mes) avisos.push('[TRI-04] ' + sp.name + ': o SPED é de ' + periodo([S.ini, S.fim]) + ' e ficou de fora.');
           else sped = S;
-        }).catch(function (e) { avisos.push(e.message); });
+        }).catch(function (e) { avisos.push('[TRI-04] ' + e.message); });
       }).then(function () {
-        if (!rels.length) throw new Error('Nenhum relatório pôde ser usado. ' + avisos.join(' '));
+        if (!rels.length) throw comCodigo(avisos.length ? avisos[0].slice(1, 7) : 'TRI-01', 'Nenhum relatório pôde ser usado. ' + avisos.map(function (x) { return x.replace(/^\[TRI-\d\d\] /, ''); }).join(' '));
         var ck = chaveUnid(u.contabilidade, rotuloPainel(u));
         if (!BUSCA || BUSCA.ck !== ck) BUSCA = { ck: ck, meses: {}, docs: [], porChave: {}, sel: {}, ord: 'data', asc: false, cnpj: RESUMO && RESUMO.cnpj };
         var meses = [mes], prox = (function () { var a = +mes.slice(0, 4), m = +mes.slice(5, 7) + 1; if (m > 12) { m = 1; a++; } return a + '-' + String(m).padStart(2, '0'); })();
         if (u.meses.indexOf(prox) >= 0) meses.push(prox);   // compra emitida no mês e lançada no seguinte
-        return meses.reduce(function (p, m) { return p.then(function () { return carregarMesBusca(u, m, function (t, q) { info(t, q == null ? null : 0.35 + 0.6 * q); }); }); }, Promise.resolve());
+        return meses.reduce(function (p, m) { return p.then(function () { return carregarMesBusca(u, m, function (t, q) { info(t, q == null ? null : 0.35 + 0.6 * q); }); }); }, Promise.resolve())
+          .catch(function (e) { throw comCodigo('TRI-05', e.message); });
       }).then(function () {
         info('Conferindo…', 0.97);
         var portal = BUSCA.docs.filter(function (d) { return /^(nfe|nfce|compra)$/.test(d.tipo) && d.chave; }).map(function (d) {
           return { chave: d.chave, data: d.data, valor: d.valor, sit: d.sit, tipo: d.tipo, n: d.n, serie: d.serie, destDoc: soDig(d.destDoc) };
         });
-        var C = T.confrontar(cnpj, rels, portal, sped, mes);
+        var C; try { C = T.confrontar(cnpj, rels, portal, sped, mes); } catch (e) { console.error('TRI', e && e.stack); throw comCodigo('TRI-06', e.message); }
         var arquivos = rels.map(function (R) {
           var soma = R.docs.reduce(function (a, d) { return a + d.valor; }, 0), somaAut = R.docs.reduce(function (a, d) { return a + (d.sit === 'Autorizada' ? d.valor : 0); }, 0);
           var x = { nome: R.arquivo, qtd: R.docs.length, ini: R.ini, fim: R.fim, rodape: R.rodape, invalidas: R.invalidas, leitura: R.leitura };
@@ -362,8 +379,8 @@
         res.ok = !graves && !buracos.length && !res.semRelatorio.length && !res.faltaSped && arquivos.every(function (a) { return a.conferido; });
         info('', null); bt.disabled = false;
         mostrar(res, false);
-        chamar('portalTriSalvar', TOKEN, alvo(u), mes, res).then(historico).catch(function (e) { avisos.push('O resultado não foi salvo: ' + e.message); });
-      }).catch(function (e) { console.error('TRI', e && e.stack); info('Não deu certo: ' + e.message, null); bt.disabled = false; });
+        chamar('portalTriSalvar', TOKEN, alvo(u), mes, res).then(historico).catch(function (e) { if ($('triErro')) $('triErro').innerHTML = caixaErro('TRI-07', 'O resultado apareceu, mas não foi salvo no histórico: ' + e.message); });
+      }).catch(function (e) { console.error('TRI', e && e.stack); info('', null); bt.disabled = false; if ($('triErro')) $('triErro').innerHTML = caixaErro(e.codigo || 'TRI-06', e.message); });
     };
 
     function mostrar(res, doHistorico) {
@@ -386,7 +403,8 @@
       if (res.faltaSped) avisos.push('⚠ Cliente do ' + esc(NOME_REG[res.regime] || res.regime) + ': suba o SPED Fiscal transmitido para fechar a triangulação.');
       res.buracos.forEach(function (b) { avisos.push('⚠ Período sem relatório da Sefaz — ' + esc(b)); });
       res.semRelatorio.forEach(function (b) { avisos.push('⚠ Faltou o relatório de ' + esc(b) + ' (o portal tem notas desse tipo no mês).'); });
-      (res.avisos || []).forEach(function (a) { avisos.push('⚠ ' + esc(a)); });
+      (res.avisos || []).forEach(function (a) { var m = /^\[(TRI-\d\d)\] ([\s\S]*)$/.exec(a); avisos.push(m ? '<span class="tri-cod">Erro ' + m[1] + '</span> ' + esc(m[2]) : '⚠ ' + esc(a)); });
+      if ((res.avisos || []).some(function (a) { return /^\[TRI-/.test(a); })) avisos.push('<span class="tri-foto">📷 Algum arquivo deu erro: tire uma foto desta tela, destacando o erro, e envie para a Cem Por Um Sistemas.</span>');
       h += '<h2>Arquivos</h2><ul class="tri-l">' + avisos.map(function (a) { return '<li>' + a + '</li>'; }).join('') + '</ul></div>';
       if (res.divergencias.length) {
         h += '<div class="card"><h2>O que não bateu</h2>' + (res.nDiv > res.divergencias.length ? '<p class="nota">Mostrando as primeiras ' + int(res.divergencias.length) + ' de ' + int(res.nDiv) + '.</p>' : '') +

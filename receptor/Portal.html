@@ -113,6 +113,12 @@ tbody tr:hover td{background:var(--soft)}
 .pill{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:600;background:var(--brand-soft);color:var(--brand)}
 .pill.warn{background:var(--warn-soft);color:var(--warn)}.pill.bad{background:var(--bad-soft);color:var(--bad)}
 .pill.ok{background:var(--ok-soft);color:var(--ok)}.aviso.ok{color:var(--ok)}
+.tri-teste{background:#fff7df;border:1px solid #f0c048;border-left:6px solid #f0c048;border-radius:12px;padding:12px 16px;font-size:14px;color:#5c4400;margin-bottom:14px}
+.tri-erro{background:var(--bad-soft);border:2px solid var(--bad);border-radius:12px;padding:14px 16px;margin-bottom:14px;display:grid;gap:6px;font-size:14px}.tri-erro>b{color:var(--bad);font-size:16px}
+.tri-foto{font-weight:600;color:var(--navy)}.tri-cod{display:inline-block;background:var(--bad);color:#fff;border-radius:6px;padding:1px 7px;font-size:12px;font-weight:700}
+@media (prefers-color-scheme:dark){.tri-teste{background:#3a2f0e;color:#f5dfa0}.tri-foto{color:var(--gold)}}
+.tri-arqs{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin:10px 0 12px}.tri-arqs .sub{margin-bottom:6px;font-weight:600}
+.tri-arq{position:relative;overflow:hidden;cursor:pointer}.tri-arq input{position:absolute;inset:0;opacity:0;cursor:pointer}.tri-nomes{margin-top:6px;font-size:12.5px;color:var(--muted);line-height:1.5}
 .tri-l{margin:6px 0 0;padding-left:0;list-style:none;display:grid;gap:5px;font-size:13px}.pill.info{background:var(--info-soft);color:var(--info)}
 tr.apagado td{opacity:.6}
 
@@ -3564,7 +3570,7 @@ var COL = {
 };
 var ABAS = [
   { id: 'dias', nome: 'Dia a dia' }, { id: 'apur', nome: 'Apuração fiscal' }, { id: 'trib', nome: 'Tributação' }, { id: 'ncm', nome: 'NCMs' }, { id: 'pis', nome: 'PIS/COFINS' }, { id: 'prod', nome: 'Produtos' },
-  { id: 'dev', nome: 'Devoluções' }, { id: 'canc', nome: 'Cancelamentos e numeração' }, { id: 'pag', nome: 'Pagamentos' }, { id: 'rf', nome: 'Reforma (IBS/CBS)' }, { id: 'conf', nome: 'Conferência IBS/CBS' }, { id: 'cad', nome: 'Análise fiscal dos produtos' }, { id: 'calc', nome: 'Calculadora' }, { id: 'xml', nome: 'Buscar XML' }, { id: 'tri', nome: 'Triangulação' }, { id: 'sped', nome: 'SPED Fiscal (teste)' }
+  { id: 'dev', nome: 'Devoluções' }, { id: 'canc', nome: 'Cancelamentos e numeração' }, { id: 'pag', nome: 'Pagamentos' }, { id: 'rf', nome: 'Reforma (IBS/CBS)' }, { id: 'conf', nome: 'Conferência IBS/CBS' }, { id: 'cad', nome: 'Análise fiscal dos produtos' }, { id: 'calc', nome: 'Calculadora' }, { id: 'xml', nome: 'Buscar XML' }, { id: 'tri', nome: 'Triangulação (teste)' }, { id: 'sped', nome: 'SPED Fiscal (teste)' }
 ];
 var MOD_ABA = { conf: 'conferencia', cad: 'produtos', calc: 'calculadora', xml: 'xml' };
 function abasVisiveis() { return ABAS.filter(function (a) { if (a.id === 'sped') return ehCpusis(); if (a.id === 'tri') return mod('xml') && !DADOS.empresa && DADOS.perfil !== 'cliente'; return mod(MOD_ABA[a.id] || 'resumo') && !(DADOS.empresa && a.id === 'apur' && false); }); }
@@ -4696,7 +4702,7 @@ function guiaAuto() {
   }
 
   /* ---------------- calculadoras (SN e LP) ---------------- */
-  window.VERSAO_PORTAL = '1.74';
+  window.VERSAO_PORTAL = '1.75';
   // as calculadoras vêm do servidor só depois do login (o código não fica publicado em lugar nenhum)
   var CALC_SEL = null, CALC_URL = {};
   window.portalArquivo = function (nome) { return chamar('portalApp', TOKEN, nome).then(function (r) { return r.texto; }); };
