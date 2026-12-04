@@ -204,18 +204,29 @@ td.ck input,th.ck input{width:16px;height:16px;cursor:pointer;accent-color:var(-
 .novid .nh .tag{font-size:11px;font-weight:700;background:var(--gold-soft);color:var(--warn);border-radius:999px;padding:2px 9px}
 .novid .nh .v{margin-left:auto;font-size:12px;color:var(--muted);font-weight:500}
 .novid .tela{position:relative;aspect-ratio:16/10;background:var(--soft);border-radius:10px;overflow:hidden;border:1px solid var(--line)}
-.novid .tela img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:0;transform:scale(1.02);transition:opacity .5s ease,transform 4.6s ease}
-.novid .tela img.on{opacity:1;transform:scale(1)}
+.novid .quadro{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);opacity:0;transition:opacity .35s ease}
+.novid .quadro.on{opacity:1;z-index:1}
+.novid .quadro img{display:block;width:100%;height:100%;border-radius:6px}
+.novid .balao{position:absolute;transform:translate(-50%,12px);background:#0b2342;color:#fff;font-size:11.5px;font-weight:600;line-height:1.3;padding:6px 9px;border-radius:8px;box-shadow:0 6px 18px rgba(11,35,66,.28);max-width:190px;width:max-content;text-align:center;opacity:0;border-bottom:2px solid #f0c048}
+.novid .balao i{position:absolute;left:50%;top:-6px;margin-left:-6px;border:6px solid transparent;border-top:0;border-bottom-color:#0b2342}
+.novid .balao.cima{transform:translate(-50%,calc(-100% - 12px))}.novid .balao.cima i{top:auto;bottom:-6px;border-bottom:0;border-top:6px solid #0b2342}
+.novid .balao::before{content:"";position:absolute;left:50%;top:-14px;width:10px;height:10px;margin-left:-5px;border-radius:50%;background:#f0c048;box-shadow:0 0 0 4px rgba(240,192,72,.35)}
+.novid .balao.cima::before{top:auto;bottom:-14px}
+.novid .quadro.on .balao{animation:balaoEntra .35s cubic-bezier(.2,1.4,.5,1) both;animation-delay:calc(.35s + var(--n) * .55s)}
+.novid .balao.esq{transform:translate(-16px,12px)}.novid .balao.esq i,.novid .balao.esq::before{left:16px}
+.novid .balao.dir{transform:translate(calc(-100% + 16px),12px)}.novid .balao.dir i,.novid .balao.dir::before{left:auto;right:10px}
+.novid .balao.cima.esq{transform:translate(-16px,calc(-100% - 12px))}.novid .balao.cima.dir{transform:translate(calc(-100% + 16px),calc(-100% - 12px))}
+@keyframes balaoEntra{from{opacity:0;scale:.6}to{opacity:1;scale:1}}
 .novid .passo{min-height:62px}
 .novid .passo b{display:block;color:var(--brand);font-size:15px}
 .novid .passo span{color:var(--muted);font-size:13px}
 .novid .pts{display:flex;gap:6px;align-items:center}
 .novid .pts button{width:26px;height:6px;border-radius:4px;border:0;background:var(--line);cursor:pointer;padding:0;position:relative;overflow:hidden}
 .novid .pts button.on{background:var(--soft)}
-.novid .pts button.on i{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(90deg,var(--brand),var(--gold));animation:novBar 5s linear forwards}
+.novid .pts button.on i{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(90deg,var(--brand),var(--gold));animation:novBar 3.6s linear forwards}
 @keyframes novBar{from{width:0}to{width:100%}}
 .novid .pts .ctl{margin-left:auto;width:auto;height:auto;background:transparent;color:var(--muted);font-size:12px;padding:2px 6px}
-@media (prefers-reduced-motion:reduce){.novid .tela img{transition:none}.novid .pts button.on i{animation:none;width:100%}}
+@media (prefers-reduced-motion:reduce){.novid .quadro{transition:none}.novid .quadro.on .balao{animation:none;opacity:1}.novid .pts button.on i{animation:none;width:100%}}
 /* carregamento no meio da tela (1.66): farol com a lanterna girando e um arco que fecha a volta; fechou, a tela abre */
 .carregando.novo{display:none!important}
 #clOver{position:fixed;left:0;right:0;top:0;bottom:0;z-index:4;display:grid;place-items:center;background:color-mix(in srgb,var(--bg) 82%,transparent);opacity:0;pointer-events:none;transition:opacity .16s ease}
@@ -624,35 +635,50 @@ function clVerificar() {
 })();
 function rotuloUnid(u) { return u.cliente + (u.subpasta ? ' · ' + u.subpasta : ''); }
 
-// novidades ao lado do login: cada melhoria vira um passo com a tela nova; roda sozinho (5 s por passo)
+// novidades ao lado do login: cada melhoria vira um passo com a tela nova e balões apontando o que mudou; roda sozinho
+var NOV_TEMPO = 3600;
 var NOVIDADES = { versao: 'dezembro de 2026', passos: [
-  { img: 'img/novidades/1_visual.jpg', t: 'Visual novo com as cores da Cem Por Um Sistemas', d: 'Painel do contador com faturamento, alertas, limite do Simples e todos os clientes do mês.' },
-  { img: 'img/novidades/2_menu_lateral.jpg', t: 'Menu lateral por grupos', d: 'Dentro do cliente, as opções ficam à esquerda: Visão geral, Impostos, Produtos, Reforma e Documentos.' },
-  { img: 'img/novidades/2_menu_lateral.jpg', t: 'Calendário com as vendas de cada dia', d: 'No Dia a dia, cada dia mostra quanto vendeu e as compras; dia com XML faltando fica em vermelho.' },
-  { img: 'img/novidades/3_graficos.jpg', t: 'Gráficos de vendas e de notas de entrada', d: 'Vendas por dia (NF-e e NFC-e) e notas de entrada por dia, com o total do mês.' },
-  { img: 'img/novidades/5_celular.jpg', t: 'Tudo pelo celular', d: 'No celular, o menu vira um botão e a tela se ajusta sozinha.' },
-  { img: 'img/novidades/4_carregando.jpg', t: 'Carregamento com o farol', d: 'Enquanto a tela carrega, o farol gira e o arco mostra o andamento.' }
+  { img: 'img/novidades/1_visual.jpg', w: 880, h: 550, t: 'Visual novo com as cores da Cem Por Um Sistemas', d: 'Painel do contador com faturamento, alertas, limite do Simples e todos os clientes do mês.',
+    b: [{ x: 54, y: 4, t: 'Menu novo: a opção aberta fica marcada em amarelo' }, { x: 34, y: 23, t: 'Quantos clientes já estão prontos para fechar' }, { x: 80, y: 23, t: 'Alertas do que precisa de atenção' }] },
+  { img: 'img/novidades/2_menu_lateral.jpg', w: 880, h: 550, t: 'Menu lateral por grupos', d: 'Dentro do cliente, as opções ficam à esquerda: Visão geral, Impostos, Produtos, Reforma e Documentos.',
+    b: [{ x: 7, y: 6, a: 'e', t: 'Clique no grupo para abrir as opções' }, { x: 7, y: 40, a: 'e', t: 'Impostos, Produtos, Reforma e Documentos' }] },
+  { img: 'img/novidades/2_menu_lateral.jpg', w: 880, h: 550, t: 'Calendário com as vendas de cada dia', d: 'No Dia a dia, cada dia mostra quanto vendeu e as compras; dia com XML faltando fica em vermelho.',
+    b: [{ x: 33, y: 21, c: 1, t: 'Valor vendido no dia' }, { x: 45, y: 25, t: 'Compras do dia, com o valor' }] },
+  { img: 'img/novidades/3_graficos.jpg', w: 880, h: 187, t: 'Gráficos de vendas e de notas de entrada', d: 'Vendas por dia (NF-e e NFC-e) e notas de entrada por dia, com o total do mês.',
+    b: [{ x: 20, y: 30, t: 'Vendas por dia (NF-e + NFC-e)' }, { x: 70, y: 30, t: 'Notas de entrada por dia' }] },
+  { img: 'img/novidades/5_celular.jpg', w: 360, h: 774, t: 'Tudo pelo celular', d: 'No celular, o menu vira um botão e a tela se ajusta sozinha.',
+    b: [{ x: 50, y: 5, t: 'Barra compacta' }, { x: 50, y: 52, t: 'Totais do mês em cartões' }] },
+  { img: 'img/novidades/4_carregando.jpg', w: 500, h: 400, t: 'Carregamento com o farol', d: 'Enquanto a tela carrega, o farol gira e o arco mostra o andamento.',
+    b: [{ x: 50, y: 40, t: 'A luz do farol gira enquanto carrega' }, { x: 72, y: 20, c: 1, t: 'Fechou a volta, a tela abre' }] }
 ] };
 (function () {
   var box = document.getElementById('novid'); if (!box || !NOVIDADES.passos.length) return;
   var P = NOVIDADES.passos, i = 0, pausa = false, tm = 0;
   box.innerHTML = '<div class="nh">Novidades do portal <span class="tag">NOVO</span><span class="v">' + esc(NOVIDADES.versao) + '</span></div>' +
-    '<div class="tela">' + P.map(function (p, k) { return '<img alt="' + esc(p.t) + '" src="' + p.img + '"' + (k ? ' loading="lazy"' : '') + '>'; }).join('') + '</div>' +
+    '<div class="tela">' + P.map(function (p, k) {
+      return '<div class="quadro" data-w="' + p.w + '" data-h="' + p.h + '"><img alt="' + esc(p.t) + '" src="' + p.img + '"' + (k ? ' loading="lazy"' : '') + '>' +
+        (p.b || []).map(function (b, n) { return '<span class="balao' + (b.c || b.y > 60 ? ' cima' : '') + (b.a === 'e' ? ' esq' : b.a === 'd' ? ' dir' : '') + '" style="left:' + b.x + '%;top:' + b.y + '%;--n:' + n + '"><i></i>' + esc(b.t) + '</span>'; }).join('') + '</div>';
+    }).join('') + '</div>' +
     '<div class="passo" aria-live="polite"><b></b><span></span></div>' +
     '<div class="pts">' + P.map(function (p, k) { return '<button type="button" aria-label="Passo ' + (k + 1) + '" data-k="' + k + '"><i></i></button>'; }).join('') + '<button type="button" class="ctl" id="novPausa">Pausar</button></div>';
-  var imgs = box.querySelectorAll('.tela img'), pts = box.querySelectorAll('.pts button[data-k]');
+  var tela = box.querySelector('.tela'), qs = box.querySelectorAll('.quadro'), pts = box.querySelectorAll('.pts button[data-k]');
+  function encaixar() {   // cada tela ocupa o maior tamanho possível sem cortar; os balões acompanham a imagem
+    var W = tela.clientWidth, H = tela.clientHeight;
+    qs.forEach(function (q) { var w = +q.dataset.w, h = +q.dataset.h, e = Math.min(W / w, H / h); q.style.width = Math.round(w * e) + 'px'; q.style.height = Math.round(h * e) + 'px'; });
+  }
   function mostrar(k) {
     i = (k + P.length) % P.length;
-    imgs.forEach(function (im, n) { im.classList.toggle('on', n === i); });
+    qs.forEach(function (q, n) { q.classList.remove('on'); if (n === i) { void q.offsetWidth; q.classList.add('on'); } });
     pts.forEach(function (b, n) { b.classList.remove('on'); if (n === i) { void b.offsetWidth; b.classList.add('on'); } b.querySelector('i').style.animationPlayState = pausa ? 'paused' : 'running'; });
     box.querySelector('.passo b').textContent = (i + 1) + '. ' + P[i].t; box.querySelector('.passo span').textContent = P[i].d;
-    clearTimeout(tm); if (!pausa) tm = setTimeout(function () { if (!document.getElementById('login').classList.contains('hidden')) mostrar(i + 1); }, 5000);
+    clearTimeout(tm); if (!pausa) tm = setTimeout(function () { var lg = document.getElementById('login'); if (!lg || !lg.classList.contains('hidden')) mostrar(i + 1); }, NOV_TEMPO);
   }
   box.querySelector('.pts').addEventListener('click', function (ev) {
     var b = ev.target.closest('button'); if (!b) return;
     if (b.id === 'novPausa') { pausa = !pausa; b.textContent = pausa ? 'Continuar' : 'Pausar'; mostrar(i); return; }
     mostrar(+b.dataset.k);
   });
+  window.addEventListener('resize', encaixar); encaixar(); setTimeout(encaixar, 60);
   mostrar(0);
 })();
 /* ---------------- login ---------------- */
@@ -4592,7 +4618,7 @@ function guiaAuto() {
   }
 
   /* ---------------- calculadoras (SN e LP) ---------------- */
-  window.VERSAO_PORTAL = '1.69';
+  window.VERSAO_PORTAL = '1.70';
   // as calculadoras vêm do servidor só depois do login (o código não fica publicado em lugar nenhum)
   var CALC_SEL = null, CALC_URL = {};
   window.portalArquivo = function (nome) { return chamar('portalApp', TOKEN, nome).then(function (r) { return r.texto; }); };
