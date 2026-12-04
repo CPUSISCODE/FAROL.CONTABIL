@@ -545,7 +545,7 @@ function iniciar() {
     DADOS = d; $('quem').textContent = d.nome + (d.perfil ? ' · ' + (NOME_PERFIL[d.perfil] || d.perfil) : '');
     var cp = d.perfil === 'admin' || d.perfil === 'cpusis' || (!d.perfil && d.admin);
     $('navCfg').classList.toggle('hidden', !d.admin); $('navCentral').classList.toggle('hidden', !cp); $('navSrv').classList.toggle('hidden', !(cp && mod('servidores')));
-    $('navFin').classList.toggle('hidden', !(cp && mod('bpo')));   // BPO ainda não liberado: só a equipe CPUSIS opera (piloto) pelo menu
+    $('navFin').classList.add('hidden');   // 1.63: o BPO fica fora do menu do Fiscal; entra só pela tela inicial (bolha BPO Financeiro)
     $('navCalc').classList.toggle('hidden', !!d.empresa || !mod('calculadora'));
     $('navAcessos').classList.toggle('hidden', !mod('usuarios')); $('navCofre').classList.toggle('hidden', !cp);
     document.querySelector('.nav button[data-t="painel"]').classList.toggle('hidden', !!d.empresa || !mod('painel'));
