@@ -31,6 +31,26 @@ button{font:inherit;font-weight:600;border:0;border-radius:9px;padding:11px;back
 button:disabled{opacity:.6;cursor:progress}
 .erro{color:var(--bad);font-size:14px;min-height:1em}
 .nota{color:var(--sub);font-size:12px;margin:0;text-align:center}
+/* novidades ao lado do login (1.68): passo a passo rodando sozinho com as telas novas */
+body{grid-template-columns:auto;gap:28px}
+@media (min-width:980px){body{grid-template-columns:380px minmax(0,560px);justify-content:center}}
+.novid{background:var(--card);border:1px solid var(--line);border-top:4px solid #f0c048;border-radius:14px;padding:18px 18px 14px;display:grid;gap:12px;width:min(560px,100%);justify-self:center}
+.novid .nh{display:flex;align-items:center;gap:8px;font-weight:700;color:var(--ink)}
+.novid .nh .tag{font-size:11px;font-weight:700;background:#fdf3d6;color:#8a5a00;border-radius:999px;padding:2px 9px}
+.novid .nh .v{margin-left:auto;font-size:12px;color:var(--sub);font-weight:500}
+.novid .tela{position:relative;aspect-ratio:16/10;background:#eef3f8;border-radius:10px;overflow:hidden;border:1px solid var(--line)}
+.novid .tela img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;opacity:0;transform:scale(1.02);transition:opacity .5s ease,transform 4.6s ease}
+.novid .tela img.on{opacity:1;transform:scale(1)}
+.novid .passo{min-height:62px}
+.novid .passo b{display:block;color:var(--brand);font-size:15px}
+.novid .passo span{color:var(--sub);font-size:13px}
+.novid .pts{display:flex;gap:6px;align-items:center}
+.novid .pts button{width:26px;height:6px;border-radius:4px;border:0;background:var(--line);cursor:pointer;padding:0;position:relative;overflow:hidden}
+.novid .pts button.on{background:#eef3f8}
+.novid .pts button.on i{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(90deg,var(--brand),#f0c048);animation:novBar 5s linear forwards}
+@keyframes novBar{from{width:0}to{width:100%}}
+.novid .pts .ctl{margin-left:auto;width:auto;height:auto;background:transparent;color:var(--sub);font-size:12px;padding:2px 6px}
+@media (prefers-reduced-motion:reduce){.novid .tela img{transition:none}.novid .pts button.on i{animation:none;width:100%}}
 </style>
 </head>
 <body>
@@ -42,6 +62,42 @@ button:disabled{opacity:.6;cursor:progress}
   <div class="erro" id="e" role="alert"></div>
   <p class="nota" id="sup"></p>
 </form>
+<aside class="novid" id="novid" aria-label="Novidades do portal"></aside>
+<script>
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+// novidades ao lado do login: cada melhoria vira um passo com a tela nova; roda sozinho (5 s por passo)
+var NOVIDADES = { versao: 'dezembro de 2026', passos: [
+  { img: 'img/novidades/1_visual.jpg', t: 'Visual novo com as cores da Cem Por Um Sistemas', d: 'Painel do contador com faturamento, alertas, limite do Simples e todos os clientes do mês.' },
+  { img: 'img/novidades/2_menu_lateral.jpg', t: 'Menu lateral por grupos', d: 'Dentro do cliente, as opções ficam à esquerda: Visão geral, Impostos, Produtos, Reforma e Documentos.' },
+  { img: 'img/novidades/2_menu_lateral.jpg', t: 'Calendário com as vendas de cada dia', d: 'No Dia a dia, cada dia mostra quanto vendeu e as compras; dia com XML faltando fica em vermelho.' },
+  { img: 'img/novidades/3_graficos.jpg', t: 'Gráficos de vendas e de notas de entrada', d: 'Vendas por dia (NF-e e NFC-e) e notas de entrada por dia, com o total do mês.' },
+  { img: 'img/novidades/5_celular.jpg', t: 'Tudo pelo celular', d: 'No celular, o menu vira um botão e a tela se ajusta sozinha.' },
+  { img: 'img/novidades/4_carregando.jpg', t: 'Carregamento com o farol', d: 'Enquanto a tela carrega, o farol gira e o arco mostra o andamento.' }
+] };
+(function () {
+  var box = document.getElementById('novid'); if (!box || !NOVIDADES.passos.length) return;
+  var P = NOVIDADES.passos, i = 0, pausa = false, tm = 0;
+  box.innerHTML = '<div class="nh">Novidades do portal <span class="tag">NOVO</span><span class="v">' + esc(NOVIDADES.versao) + '</span></div>' +
+    '<div class="tela">' + P.map(function (p, k) { return '<img alt="' + esc(p.t) + '" src="' + p.img + '"' + (k ? ' loading="lazy"' : '') + '>'; }).join('') + '</div>' +
+    '<div class="passo" aria-live="polite"><b></b><span></span></div>' +
+    '<div class="pts">' + P.map(function (p, k) { return '<button type="button" aria-label="Passo ' + (k + 1) + '" data-k="' + k + '"><i></i></button>'; }).join('') + '<button type="button" class="ctl" id="novPausa">Pausar</button></div>';
+  var imgs = box.querySelectorAll('.tela img'), pts = box.querySelectorAll('.pts button[data-k]');
+  function mostrar(k) {
+    i = (k + P.length) % P.length;
+    imgs.forEach(function (im, n) { im.classList.toggle('on', n === i); });
+    pts.forEach(function (b, n) { b.classList.remove('on'); if (n === i) { void b.offsetWidth; b.classList.add('on'); } b.querySelector('i').style.animationPlayState = pausa ? 'paused' : 'running'; });
+    box.querySelector('.passo b').textContent = (i + 1) + '. ' + P[i].t; box.querySelector('.passo span').textContent = P[i].d;
+    clearTimeout(tm); if (!pausa) tm = setTimeout(function () { if (!false) mostrar(i + 1); }, 5000);
+  }
+  box.querySelector('.pts').addEventListener('click', function (ev) {
+    var b = ev.target.closest('button'); if (!b) return;
+    if (b.id === 'novPausa') { pausa = !pausa; b.textContent = pausa ? 'Continuar' : 'Pausar'; mostrar(i); return; }
+    mostrar(+b.dataset.k);
+  });
+  mostrar(0);
+})();
+
+</script>
 <script>
 (function () {
   var API = 'https://cidvuirvojpsmukfxpll.supabase.co/functions/v1/farol';
