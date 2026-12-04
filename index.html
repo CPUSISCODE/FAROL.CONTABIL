@@ -175,6 +175,7 @@ td.ck input,th.ck input{width:16px;height:16px;cursor:pointer;accent-color:var(-
 .nav{display:flex;gap:2px;flex-wrap:wrap;min-width:0;max-width:100%}
 .nav button{border:0;background:transparent;padding:8px 12px;border-radius:7px;font-weight:600;color:#dbe4ef;cursor:pointer}
 .nav button:hover{background:rgba(255,255,255,.08)}
+.nav button.fora-mod{display:none!important}
 .nav button[aria-current=page]{background:rgba(255,255,255,.14);color:#fff;box-shadow:inset 0 -3px 0 var(--gold)}
 .nav button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 /* painel geral */
@@ -570,7 +571,15 @@ if (MODO_WEB) chamar('portalAparencia').then(function (ap) {
   if (JSON.stringify(ap) !== JSON.stringify(APARENCIA_ATUAL)) aplicarAparencia(ap);
 }).catch(function () {});
 document.querySelector('.nav').addEventListener('click', function (ev) { var b = ev.target.closest('button'); if (!b || !DADOS) return; if (b.dataset.t === 'inicio') telaInicio(); else if (b.dataset.t === 'central') telaCentral(); else if (b.dataset.t === 'painel') telaPainel(); else if (b.dataset.t === 'config') telaConfig(); else if (b.dataset.t === 'servidores') telaServidores(); else if (b.dataset.t === 'calc') telaCalculadoras(); else if (b.dataset.t === 'acessos') telaAcessos(); else if (b.dataset.t === 'cofre') telaCofre(); else if (b.dataset.t === 'financeiro') { if (DADOS.empresa) telaFinCliente(DADOS.empresa.contabilidade, DADOS.empresa.cliente, ''); else telaFinanceiro(); } else telaLista(); });
-function marcarNav(t) { menuTopo(t !== 'inicio' && t !== 'embreve' && t !== 'rh'); document.querySelectorAll('.nav button').forEach(function (b) { if (b.dataset.t === t) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }); }
+// 1.64: cada módulo mostra só o seu menu (Fiscal só o fiscal, BPO só o BPO, RH tem o próprio). As informações continuam ligadas por baixo.
+var NAV_FISCAL = ['inicio', 'central', 'painel', 'clientes', 'calc', 'servidores', 'acessos', 'cofre', 'config'], NAV_BPO = ['inicio', 'financeiro'];
+function navModulo(m) {
+  var deixa = m === 'bpo' ? NAV_BPO : NAV_FISCAL;
+  document.querySelectorAll('.nav button').forEach(function (b) { b.classList.toggle('fora-mod', deixa.indexOf(b.dataset.t) < 0); });
+  if (m === 'bpo' && $('navFin')) $('navFin').classList.toggle('hidden', !podeBPO());
+  if (m !== 'bpo' && $('navFin')) $('navFin').classList.add('hidden');
+}
+function marcarNav(t) { menuTopo(t !== 'inicio' && t !== 'embreve' && t !== 'rh'); if (t === 'financeiro') navModulo('bpo'); else if (NAV_FISCAL.indexOf(t) >= 0 && t !== 'inicio') navModulo('fiscal'); document.querySelectorAll('.nav button').forEach(function (b) { if (b.dataset.t === t) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); }); }
 
 /* ---------------- tela inicial: 3 módulos (Fiscal · RH · BPO Financeiro) — desde portal 1.45 ---------------- */
 // RH ainda não foi liberado para nenhum login; BPO Financeiro segue o módulo 'bpo' do login
@@ -631,7 +640,7 @@ function entrarFiscal() {
   else { marcarNav(''); $('tela').innerHTML = '<div class="card vazio">Seu login ainda não tem acesso à parte fiscal. Fale com a CPUSIS.</div>'; }
 }
 function entrarFinanceiro() {
-  menuTopo(true);
+  menuTopo(true); navModulo('bpo');
   if (DADOS.empresa) telaFinCliente(DADOS.empresa.contabilidade, DADOS.empresa.cliente, ''); else telaFinanceiro();
 }
 var EM_BREVE = {
@@ -4418,7 +4427,7 @@ function guiaAuto() {
   }
 
   /* ---------------- calculadoras (SN e LP) ---------------- */
-  window.VERSAO_PORTAL = '1.63';
+  window.VERSAO_PORTAL = '1.64';
   // as calculadoras vêm do servidor só depois do login (o código não fica publicado em lugar nenhum)
   var CALC_SEL = null, CALC_URL = {};
   window.portalArquivo = function (nome) { return chamar('portalApp', TOKEN, nome).then(function (r) { return r.texto; }); };
