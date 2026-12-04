@@ -171,6 +171,28 @@ td.ck input,th.ck input{width:16px;height:16px;cursor:pointer;accent-color:var(-
 .carregando{display:flex;gap:10px;align-items:center;color:var(--muted)}
 .giro{width:16px;height:16px;border:2px solid var(--line);border-top-color:var(--brand);border-radius:50%;animation:g 0.8s linear infinite}
 @keyframes g{to{transform:rotate(360deg)}}
+/* carregando (1.65): farol com luz girando, barra correndo e linhas de "esqueleto" no lugar do conteúdo */
+.carregando.novo{display:grid;gap:14px;padding:22px 20px}
+.carregando .cl-top{display:flex;align-items:center;gap:14px;color:var(--ink);font-weight:600}
+.carregando .cl-farol{width:56px;height:44px;flex:none}
+.carregando .cl-farol svg{width:100%;height:100%;overflow:visible}
+.carregando .cl-raio{fill:#f0c048;transform-box:fill-box;animation:clRaio 1.4s ease-in-out infinite}
+.carregando .cl-raio.e{transform-origin:right center}.carregando .cl-raio.d{transform-origin:left center;animation-delay:.7s}
+@keyframes clRaio{0%,100%{opacity:.15;transform:scaleX(.35)}50%{opacity:.95;transform:scaleX(1)}}
+.carregando .cl-lamp{fill:#f0c048;animation:clLamp 1.4s ease-in-out infinite}
+@keyframes clLamp{50%{fill:#fff6cf}}
+.carregando .cl-txt small{display:block;font-weight:400;color:var(--muted);font-size:12px;margin-top:2px}
+.carregando .cl-barra{height:4px;border-radius:4px;background:var(--soft);overflow:hidden;position:relative}
+.carregando .cl-barra i{position:absolute;top:0;bottom:0;width:35%;border-radius:4px;background:linear-gradient(90deg,var(--brand),var(--gold));animation:clBarra 1.15s ease-in-out infinite}
+@keyframes clBarra{0%{left:-35%}100%{left:100%}}
+.carregando .cl-esq{display:grid;gap:8px}
+.carregando .cl-esq span{height:12px;border-radius:6px;background:linear-gradient(90deg,var(--soft) 0%,var(--line) 50%,var(--soft) 100%);background-size:200% 100%;animation:clBrilho 1.3s ease-in-out infinite}
+.carregando .cl-esq span:nth-child(2){width:86%}.carregando .cl-esq span:nth-child(3){width:64%}
+@keyframes clBrilho{0%{background-position:100% 0}100%{background-position:-100% 0}}
+/* troca de tela suave */
+#tela.entrar>*{animation:telaEntra .22s ease-out both}
+@keyframes telaEntra{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.carregando .cl-raio,.carregando .cl-lamp,.carregando .cl-barra i,.carregando .cl-esq span,#tela.entrar>*{animation:none}}
 /* navegação */
 .nav{display:flex;gap:2px;flex-wrap:wrap;min-width:0;max-width:100%}
 .nav button{border:0;background:transparent;padding:8px 12px;border-radius:7px;font-weight:600;color:#dbe4ef;cursor:pointer}
@@ -495,7 +517,22 @@ function aliq(v) { return Number(v || 0) ? Number(v).toLocaleString('pt-BR', { m
 var MES = ['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
 function nomeMes(m) { return MES[Number(m.slice(5, 7)) - 1] + ' de ' + m.slice(0, 4); }
 function dataBR(s) { return s ? s.slice(8, 10) + '/' + s.slice(5, 7) + '/' + s.slice(0, 4) : ''; }
-function carregando(txt) { return '<div class="card carregando"><div class="giro"></div>' + esc(txt) + '</div>'; }
+var CL_FAROL = '<svg viewBox="0 0 56 44" aria-hidden="true"><path class="cl-raio e" d="M3 7l21 6v3L3 21z"/><path class="cl-raio d" d="M53 7L32 13v3l21 5z"/>' +
+  '<path d="M23 40h10l-2-21h-6z" fill="#0b2342"/><path d="M24.7 25l6.2-2.6.4 3.6-6.9 2.9zM24.1 32.5l7.6-3.2.4 3.8-8.4 3.5z" fill="#f0c048"/>' +
+  '<rect x="22.5" y="12" width="11" height="6" rx="1.2" fill="#0b2342"/><rect class="cl-lamp" x="25" y="13.4" width="6" height="3.2" rx=".8"/><path d="M23 12l5-5 5 5z" fill="#0b2342"/><rect x="18" y="40" width="20" height="2.6" rx="1.3" fill="#0b2342"/></svg>';
+function carregando(txt, detalhe) {
+  return '<div class="card carregando novo" role="status" aria-live="polite"><div class="cl-top"><div class="cl-farol">' + CL_FAROL + '</div>' +
+    '<div class="cl-txt">' + esc(txt) + (detalhe ? '<small>' + esc(detalhe) + '</small>' : '') + '</div></div>' +
+    '<div class="cl-barra"><i></i></div><div class="cl-esq"><span></span><span></span><span></span></div></div>';
+}
+// troca de tela suave: cada vez que o conteúdo principal muda, ele entra com um leve "fade"
+(function () {
+  var t = document.getElementById('tela'); if (!t || !window.MutationObserver) return;
+  new MutationObserver(function (m) {
+    if (!m.some(function (x) { return x.target === t; })) return;
+    t.classList.remove('entrar'); void t.offsetWidth; t.classList.add('entrar');
+  }).observe(t, { childList: true });
+})();
 function rotuloUnid(u) { return u.cliente + (u.subpasta ? ' · ' + u.subpasta : ''); }
 
 /* ---------------- login ---------------- */
@@ -2898,14 +2935,22 @@ function desenharAtivos() {
 
 /* ---- clientes duplicados: "CLIENTE" (meses soltos) + "CLIENTE / MATRIZ" viram um só ---- */
 var UNIF = null;
-function cfgUnificar() {
-  $('cfgCorpo').innerHTML = carregando('Procurando clientes repetidos no Drive…');
-  chamar('portalUnificar', TOKEN, null).then(function (r) { UNIF = r; desenharUnificar(); })
+document.addEventListener('click', function (ev) { if (ev.target && ev.target.id === 'unifNovo') cfgUnificar(true); });
+function cfgUnificar(forcar) {
+  $('cfgCorpo').innerHTML = carregando('Procurando clientes repetidos no Drive…', 'A primeira busca pode levar até 1 minuto; depois a lista abre na hora e se atualiza sozinha.');
+  chamar('portalUnificar', TOKEN, forcar ? 'atualizar' : null).then(function (r) {
+    UNIF = r; if (CFG_ABA !== 'unificar' || !$('cfgCorpo')) return; desenharUnificar();
+    if (r.atualizando) setTimeout(function () {   // a busca nova termina por trás: troca a lista sem piscar a tela
+      if (CFG_ABA !== 'unificar' || !$('cfgCorpo')) return;
+      chamar('portalUnificar', TOKEN, null).then(function (n) { if (n.cacheEm !== (UNIF && UNIF.cacheEm) && CFG_ABA === 'unificar' && $('cfgCorpo') && !document.querySelector('#cfgCorpo input:checked:not([checked])')) { UNIF = n; desenharUnificar(); } }).catch(function () {});
+    }, 60000);
+  })
     .catch(function (e) { $('cfgCorpo').innerHTML = '<div class="card erro">' + esc(e.message) + '</div>'; });
 }
 function desenharUnificar(feitos) {
   var c = UNIF.casos || [];
-  var html = '<div class="card"><p class="sub">Mesmo cliente aparecendo duas vezes: uma com os meses soltos (em geral os XML enviados à mão) e outra numa subpasta (em geral <b>MATRIZ</b>, a do agente). ' +
+  var quando = UNIF.cacheEm ? 'Lista da busca de ' + new Date(UNIF.cacheEm).toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }) + (UNIF.atualizando ? ' · atualizando por trás' : '') : '';
+  var html = (quando ? '<div class="ferr"><span class="sub">' + esc(quando) + '</span><button class="btn sec" type="button" id="unifNovo">Buscar de novo agora</button></div>' : '') + '<div class="card"><p class="sub">Mesmo cliente aparecendo duas vezes: uma com os meses soltos (em geral os XML enviados à mão) e outra numa subpasta (em geral <b>MATRIZ</b>, a do agente). ' +
     'Ao unificar, os meses que faltam na subpasta são completados com os da parte solta, e só a subpasta continua aparecendo. Se os dois lados tiverem o mesmo arquivo, fica o maior; o outro vai para <code>_PORTAL_DADOS/_unificados</code> (nada é apagado). ' +
     'Envios futuros sem subpasta desse cliente vão sozinhos para a subpasta escolhida.</p></div>';
   if (feitos && feitos.length) html += '<div class="card"><b>Unificados agora:</b><ul>' + feitos.map(function (f) { return '<li>' + esc(f.contabilidade + ' · ' + f.cliente) + ' → <b>' + esc(f.destino) + '</b> (' + f.movidos + ' item(ns) movido(s)' + (f.conflitos ? ', ' + f.conflitos + ' repetido(s) guardado(s) em _unificados' : '') + ')</li>'; }).join('') + '</ul></div>';
@@ -4427,7 +4472,7 @@ function guiaAuto() {
   }
 
   /* ---------------- calculadoras (SN e LP) ---------------- */
-  window.VERSAO_PORTAL = '1.64';
+  window.VERSAO_PORTAL = '1.65';
   // as calculadoras vêm do servidor só depois do login (o código não fica publicado em lugar nenhum)
   var CALC_SEL = null, CALC_URL = {};
   window.portalArquivo = function (nome) { return chamar('portalApp', TOKEN, nome).then(function (r) { return r.texto; }); };

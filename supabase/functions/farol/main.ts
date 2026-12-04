@@ -631,6 +631,37 @@ async function portalFinLoginEmpresa(token: unknown, u: any) {
 }
 
 // ---------------------------------------------------------------- repasse ao receptor (Drive)
+// Clientes duplicados: a busca percorre o Drive inteiro no receptor (lenta). Guarda a última lista no banco e devolve na hora;
+// se tiver mais de 10 min, busca de novo por trás (EdgeRuntime.waitUntil). 'atualizar' força a busca agora; unificar limpa a lista.
+async function unificarComCache(args: unknown[]) {
+  const escolhas = args[1];
+  const busca = async () => {
+    const r: any = await repassar('portalUnificar', [args[0], null]);
+    if (r && r.ok) await db.from('portal_config').upsert({ chave: 'unificar_cache', valor: { em: new Date().toISOString(), r: r.r }, atualizado_em: new Date().toISOString() });
+    return r;
+  };
+  if (Array.isArray(escolhas) && escolhas.length) {
+    const r: any = await repassar('portalUnificar', args);
+    await db.from('portal_config').delete().eq('chave', 'unificar_cache');
+    return r;
+  }
+  { const s0 = await sessao(args[0]); (REGRAS as any).portalUnificar(s0, args); }   // só admin, também para a lista guardada
+  if (escolhas !== 'atualizar') {
+    const { data } = await db.from('portal_config').select('valor').eq('chave', 'unificar_cache').maybeSingle();
+    const c: any = data?.valor;
+    if (c?.r && c.em) {
+      const idade = Date.now() - new Date(c.em).getTime();
+      if (idade < 7 * 24 * 3600e3) {
+        const velho = idade > 10 * 60e3;
+        if (velho) { const er = (globalThis as any).EdgeRuntime; const p = busca().catch(() => null); if (er?.waitUntil) er.waitUntil(p); }
+        return { ok: true, r: { ...c.r, cacheEm: c.em, atualizando: velho } };
+      }
+    }
+  }
+  const r: any = await busca();
+  if (r?.ok) r.r = { ...r.r, cacheEm: new Date().toISOString(), atualizando: false };
+  return r;
+}
 async function repassar(fn: string, args: unknown[]) {
   if (!RECEPTOR || !SENHA) throw new Error('Receptor não configurado no banco (RECEPTOR_URL / RECEPTOR_SENHA).');
   const s = fn === 'portalAparencia' ? null : await sessao(args[0]);
@@ -809,6 +840,7 @@ async function portal(req: any) {
     if (fn === 'portalLogin') return { ok: true, r: await portalLogin(args[0], args[1]) };
     if (!/^portal[A-Z][A-Za-z]{1,40}$/.test(fn)) return { ok: false, erro: 'Função não permitida.' };
     if (Object.prototype.hasOwnProperty.call(NATIVAS, fn)) return { ok: true, r: await NATIVAS[fn](...args) };
+    if (fn === 'portalUnificar') return await unificarComCache(args);
     if (REPASSE.has(fn)) return await repassar(fn, args);
     return { ok: false, erro: 'Função não permitida: ' + fn };
   } catch (e) {
