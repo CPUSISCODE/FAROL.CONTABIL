@@ -70,6 +70,19 @@ header .marca span,header .quem{color:#b9c7d8}
 header .btn.sec{color:#fff;border-color:rgba(255,255,255,.45)}
 header #bSair{border-color:var(--gold)}
 @media (max-width:640px){header .marca span,header .quem{display:none}header .btn{padding:6px 10px;font-size:13px}.topo{gap:8px}}
+/* celular (1.71): o menu de cima fica encolhido num botão; toca e ele abre para baixo */
+.nav-bt{display:none}
+@media (max-width:760px){
+  .nav-bt{display:inline-flex;align-items:center;gap:6px;margin-left:auto;background:transparent;color:#fff;border:1px solid var(--gold);border-radius:8px;padding:7px 12px;font-weight:700;cursor:pointer}
+  header:not(.aberto) .nav,header:not(.aberto) .quem,header:not(.aberto) .topo>.btn,header:not(.aberto) .topo>button:not(.nav-bt):not(.btn-x){display:none!important}
+  header .topo .marca{margin-right:0}
+  header.aberto .nav{order:5;width:100%;flex-direction:column;align-items:stretch;gap:2px;padding:6px 0;border-top:1px solid rgba(255,255,255,.15)}
+  header.aberto .nav button{text-align:left;padding:11px 12px}
+  header.aberto .topo>.btn{order:6}
+  header.aberto .quem{order:7;display:block!important;width:100%;font-size:12px}
+}
+/* menu do cliente no celular: botão pequeno no canto esquerdo */
+@media (max-width:900px){.lado-bt{width:auto;display:inline-flex;font-size:13px;padding:8px 12px}}
 header .selo.img{background:#fff;border-radius:9px;padding:2px}
 .topo{max-width:min(1880px,100%);margin:0 auto;padding:10px clamp(12px,2vw,32px);display:flex;align-items:center;gap:14px;flex-wrap:wrap}
 .topo .marca{margin-right:auto}
@@ -463,7 +476,8 @@ dialog.rh-dlg{width:min(860px,calc(100vw - 24px))}.rh-dlg h2{margin:0}
 <section id="app" class="hidden">
   <header><div class="topo">
     <div class="marca"><div class="selo">CP</div><div><b>Portal Contábil</b><span>CPUSIS</span></div></div>
-    <nav class="nav" aria-label="Seções"><button type="button" data-t="inicio" id="navInicio">Início</button><button type="button" data-t="central" class="hidden" id="navCentral">Central</button><button type="button" data-t="painel">Painel</button><button type="button" data-t="clientes">Clientes</button><button type="button" data-t="servidores" class="hidden" id="navSrv">Servidores</button><button type="button" data-t="financeiro" class="hidden" id="navFin">BPO Financeiro</button><button type="button" data-t="calc" class="hidden" id="navCalc">Calculadoras</button><button type="button" data-t="acessos" class="hidden" id="navAcessos">Acessos</button><button type="button" data-t="cofre" class="hidden" id="navCofre">Cofre</button><button type="button" data-t="config" class="hidden" id="navCfg">Configurações</button></nav>
+    <button type="button" class="nav-bt" id="navBt" aria-expanded="false" aria-controls="navMenu">☰ Menu</button>
+    <nav class="nav" id="navMenu" aria-label="Seções"><button type="button" data-t="inicio" id="navInicio">Início</button><button type="button" data-t="central" class="hidden" id="navCentral">Central</button><button type="button" data-t="painel">Painel</button><button type="button" data-t="clientes">Clientes</button><button type="button" data-t="servidores" class="hidden" id="navSrv">Servidores</button><button type="button" data-t="financeiro" class="hidden" id="navFin">BPO Financeiro</button><button type="button" data-t="calc" class="hidden" id="navCalc">Calculadoras</button><button type="button" data-t="acessos" class="hidden" id="navAcessos">Acessos</button><button type="button" data-t="cofre" class="hidden" id="navCofre">Cofre</button><button type="button" data-t="config" class="hidden" id="navCfg">Configurações</button></nav>
     <span class="quem" id="quem"></span>
     <button class="btn sec" id="bSenha" type="button" title="Trocar a minha senha">Minha senha</button>
     <button class="btn sec" id="bSair" type="button">Sair</button>
@@ -620,6 +634,13 @@ function clVerificar() {
   } else if (c && CL.ativo) { $('clT1').textContent = c.getAttribute('data-t') || $('clT1').textContent; $('clT2').textContent = c.getAttribute('data-d') || ''; }
   else if (!c && CL.ativo && !CL.fim) CL.fim = true;
 }
+// celular: abre/fecha o menu de cima; escolher uma opção já fecha
+(function () {
+  var b = document.getElementById('navBt'); if (!b) return;
+  var h = b.closest('header');
+  b.addEventListener('click', function () { var ab = h.classList.toggle('aberto'); b.setAttribute('aria-expanded', ab); b.textContent = ab ? '✕ Fechar' : '☰ Menu'; });
+  h.addEventListener('click', function (ev) { var x = ev.target.closest('button'); if (x && x !== b && h.classList.contains('aberto')) { h.classList.remove('aberto'); b.setAttribute('aria-expanded', 'false'); b.textContent = '☰ Menu'; } });
+})();
 // troca de tela suave: cada vez que o conteúdo principal muda, ele entra com um leve "fade"
 (function () {
   var t0 = document.getElementById('tela'); if (t0 && window.MutationObserver) new MutationObserver(clVerificar).observe(t0, { childList: true, subtree: true });
@@ -4616,7 +4637,7 @@ function guiaAuto() {
   }
 
   /* ---------------- calculadoras (SN e LP) ---------------- */
-  window.VERSAO_PORTAL = '1.70';
+  window.VERSAO_PORTAL = '1.71';
   // as calculadoras vêm do servidor só depois do login (o código não fica publicado em lugar nenhum)
   var CALC_SEL = null, CALC_URL = {};
   window.portalArquivo = function (nome) { return chamar('portalApp', TOKEN, nome).then(function (r) { return r.texto; }); };
