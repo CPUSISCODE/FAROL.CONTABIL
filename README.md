@@ -121,6 +121,7 @@ Liberado **só para a equipe CPUSIS** (perfis admin e cpusis); os demais veem a 
 - **Banco de horas (aba Banco de horas e no app):** extrato imutável `rh_banco_horas` (crédito, débito, pagamento, desconto, perdão, ajuste manual, estorno). O fechamento grava o movimento do mês;
   no último mês do período (ou na rescisão) o saldo positivo é pago como hora extra e o negativo descontado ou perdoado; acima do limite, paga no próprio mês. O colaborador vê no app o saldo,
   as horas a mais e a menos do mês e as horas de cada dia em **Meu mês**.
+- **Menu da empresa no RH (portal 1.60):** vertical, à esquerda, em três grupos (Cadastro, Calendário, Ponto do mês), com ícones e contadores; no celular vira uma faixa no topo.
 - **Alertas e decisão em lote (portal 1.59):** cada empresa do RH pode ter um **operador responsável** (Dados da empresa; vazio = todos os operadores da CPUSIS).
   A tela inicial não mostra nada: ao entrar no RH aparece a observação com as solicitações aguardando decisão (as das empresas do operador primeiro), com atalho para cada empresa
   (atualiza a cada 2 minutos); cada empresa da lista, a página da empresa e a aba Batidas e ajustes também mostram a contagem. Na aba Batidas e ajustes dá para **selecionar todas** (ou algumas)

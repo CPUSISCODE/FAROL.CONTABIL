@@ -104,6 +104,20 @@ tr.apagado td{opacity:.6}
 .kpi .v{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
 .kpi .d{font-size:12.5px;color:var(--muted);font-variant-numeric:tabular-nums}
 .abas{display:flex;gap:4px;overflow-x:auto;border-bottom:1px solid var(--line)}
+.rh-layout{display:grid;grid-template-columns:236px minmax(0,1fr);gap:18px;align-items:start;margin-top:10px}
+.rh-menu{position:sticky;top:12px;display:flex;flex-direction:column;gap:2px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 8px;grid-column:1;grid-row:1}
+#rhCorpo{grid-column:2;grid-row:1;min-width:0}
+.rh-menu-g{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:10px 10px 4px}
+.rh-menu-g:first-child{padding-top:2px}
+.rh-menu .tab{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:0;border-radius:9px;padding:9px 10px;color:var(--ink);font-weight:600;white-space:normal}
+.rh-menu .tab svg{flex:none;color:var(--muted)}
+.rh-menu .tab span:first-of-type{flex:1}
+.rh-menu .tab:hover{background:var(--soft)}
+.rh-menu .tab[aria-selected=true]{background:var(--brand-soft,var(--soft));color:var(--brand);box-shadow:inset 3px 0 0 var(--brand)}
+.rh-menu .tab[aria-selected=true] svg{color:var(--brand)}
+.rh-menu-n{font-size:12px;font-weight:700;color:var(--muted);background:var(--soft);border-radius:999px;padding:1px 8px}
+.rh-menu-n.alerta{background:var(--bad);color:#fff}
+@media (max-width:900px){.rh-layout{grid-template-columns:1fr}.rh-menu{position:static;grid-column:1;grid-row:1;flex-direction:row;overflow-x:auto;padding:6px}.rh-menu-g{display:none}.rh-menu .tab{white-space:nowrap;width:auto}#rhCorpo{grid-row:2}}
 .tab{white-space:nowrap}
 .sub{overflow-wrap:anywhere}
 .tab{border:0;background:transparent;padding:9px 12px;border-bottom:2px solid transparent;color:var(--muted);font-weight:600;cursor:pointer}
@@ -699,6 +713,28 @@ function telaRhEmpresa(id, aba) {
   chamar('portalRhEmpresa', TOKEN, id).then(function (r) { RH.emp = r; rhDesenharEmpresa(); })
     .catch(function (e) { $('tela').innerHTML = rhTopo('RH', true) + '<div class="card erro">' + esc(e.message) + '</div>'; rhLigarTopo(); });
 }
+// menu da empresa na vertical, à esquerda, agrupado por assunto
+var RH_ICONES = {
+  colab: '<circle cx="9" cy="8" r="3"/><path d="M3.5 19c.6-3 2.8-4.6 5.5-4.6s4.9 1.6 5.5 4.6"/><path d="M16 5.5a3 3 0 0 1 0 5.6M18 14.6c1.5.6 2.4 2.1 2.7 4.4"/>',
+  escalas: '<rect x="3" y="4" width="18" height="17" rx="2"/><path d="M3 9h18M8 2v4M16 2v4M7 13h3M7 17h3M14 13h3"/>',
+  dados: '<path d="M4 21V7l8-4 8 4v14"/><path d="M9 21v-6h6v6M9 10h.01M15 10h.01"/>',
+  horas: '<circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 2M9 2h6"/>',
+  folgas: '<path d="M17 3v4M7 3v4M3 9h18"/><rect x="3" y="5" width="18" height="16" rx="2"/><path d="m9 15 2 2 4-4"/>',
+  feriados: '<path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/><circle cx="12" cy="12" r="3"/>',
+  ponto: '<path d="M9 11l3 3 8-8"/><path d="M20 12v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9"/>',
+  banco: '<path d="M3 10h18M5 10v8M9 10v8M15 10v8M19 10v8M3 21h18M12 3l9 5H3z"/>',
+  fecha: '<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>'
+};
+var RH_GRUPOS = [['Cadastro', ['colab', 'escalas', 'dados', 'horas']], ['Calendário', ['folgas', 'feriados']], ['Ponto do mês', ['ponto', 'banco', 'fecha']]];
+function rhMenuVertical(abas) {
+  var nome = {}; abas.forEach(function (a) { nome[a[0]] = a[1]; });
+  return '<nav class="rh-menu" role="tablist" aria-label="Menu da empresa">' + RH_GRUPOS.map(function (g) {
+    return '<div class="rh-menu-g">' + esc(g[0]) + '</div>' + g[1].filter(function (k) { return nome[k]; }).map(function (k) {
+      var t = String(nome[k]), m = /^(.*?)\s*(?:\((\d+)\)|🔔(\d+))?$/.exec(t), cont = m[2] ? '<span class="rh-menu-n">' + m[2] + '</span>' : m[3] ? '<span class="rh-menu-n alerta">' + m[3] + '</span>' : '';
+      return '<button type="button" class="tab" role="tab" data-a="' + k + '" aria-selected="' + (RH.aba === k) + '"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (RH_ICONES[k] || '') + '</svg><span>' + esc(m[1]) + '</span>' + cont + '</button>';
+    }).join('');
+  }).join('') + '</nav>';
+}
 function rhDesenharEmpresa() {
   var r = RH.emp, e = r.empresa, ativos = r.colaboradores.filter(function (c) { return c.ativo; }).length;
   var abas = [['colab', 'Colaboradores (' + ativos + ')'], ['escalas', 'Escalas (' + r.escalas.length + ')'], ['folgas', 'Folgas do mês'], ['feriados', 'Feriados e folgas coletivas'],
@@ -707,10 +743,9 @@ function rhDesenharEmpresa() {
     '<p class="sub rh-sub">' + esc(e.contabilidade) + (e.cnpj ? ' · CNPJ ' + esc(e.cnpj) : ' · <b style="color:var(--bad)">sem CNPJ cadastrado</b>') + '</p>' +
     rhRegraHtml(r.regra, r.fases) +
     (r.aguardando && RH.aba !== 'ponto' ? '<div class="card rh-avisos">🔔 <b>Observação:</b> ' + r.aguardando + ' solicitação(ões) de ajuste de ponto aguardando decisão. <button type="button" class="lnk" id="rhIrSol">Ver agora →</button></div>' : '') +
-    '<div class="abas" role="tablist">' + abas.map(function (a) { return '<button type="button" class="tab" role="tab" data-a="' + a[0] + '" aria-selected="' + (RH.aba === a[0]) + '">' + a[1] + '</button>'; }).join('') + '</div>' +
-    '<div id="rhCorpo"></div>';
+    '<div class="rh-layout"><div id="rhCorpo"></div>' + rhMenuVertical(abas) + '</div>';
   rhLigarTopo();
-  document.querySelectorAll('.abas .tab').forEach(function (b) { b.onclick = function () { RH.aba = b.dataset.a; rhDesenharEmpresa(); }; });
+  document.querySelectorAll('.rh-menu .tab').forEach(function (b) { b.onclick = function () { RH.aba = b.dataset.a; rhDesenharEmpresa(); }; });
   if ($('rhIrSol')) $('rhIrSol').onclick = function () { RH.aba = 'ponto'; RH.filtroAj = 'pendente'; rhDesenharEmpresa(); };
   if (RH.aba === 'escalas') rhAbaEscalasMes(); else if (RH.aba === 'dados') rhAbaDados();
   else if (RH.aba === 'folgas') rhAbaFolgasMes(); else if (RH.aba === 'feriados') rhAbaFeriados();
@@ -764,7 +799,7 @@ function rhAbaPonto(m) {
       '<div class="rh-leg"><span class="rh-p-ok">✓ completo</span><span class="rh-p-inc">3/4 incompleto</span><span class="rh-p-aus">— sem batidas</span><span class="rh-p-agu">? aguardando gestor</span><span class="rh-p-jus">J justificado</span><span class="rh-mg-folga">F folga</span><span class="rh-p-al" style="background:none">contorno laranja = alerta de jornada</span><span class="sub">Saldo = horas a mais − horas a menos no mês.</span></div>' +
       '<div class="tbl rh-mg-wrap"><table class="rh-mg"><thead>' + cab + '</thead><tbody>' + (linhas || '<tr><td>Nenhum colaborador.</td></tr>') + '</tbody></table></div>';
     $('rhFiltroAj').value = RH.filtroAj || 'pendente';
-    var abaP = document.querySelector('.abas .tab[data-a=ponto]'); if (abaP) { RH.emp.aguardando = aguard; abaP.textContent = 'Batidas e ajustes' + (aguard ? ' 🔔' + aguard : ''); }
+    var abaP = document.querySelector('.rh-menu .tab[data-a=ponto]'); if (abaP) { RH.emp.aguardando = aguard; var nb = abaP.querySelector('.rh-menu-n'); if (nb) nb.remove(); if (aguard) abaP.insertAdjacentHTML('beforeend', '<span class="rh-menu-n alerta">' + aguard + '</span>'); }
     $('rhFiltroAj').onchange = function () { RH.filtroAj = this.value; rhAbaPonto(r.mes); };
     rhLigarNavMes(r, rhAbaPonto);
     $('rhLancar').onclick = function () { rhDlgLancar({}); };
@@ -4309,7 +4344,7 @@ function guiaAuto() {
   }
 
   /* ---------------- calculadoras (SN e LP) ---------------- */
-  window.VERSAO_PORTAL = '1.59';
+  window.VERSAO_PORTAL = '1.60';
   // as calculadoras vêm do servidor só depois do login (o código não fica publicado em lugar nenhum)
   var CALC_SEL = null, CALC_URL = {};
   window.portalArquivo = function (nome) { return chamar('portalApp', TOKEN, nome).then(function (r) { return r.texto; }); };
