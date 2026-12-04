@@ -244,7 +244,6 @@ td.ck input,th.ck input{width:16px;height:16px;cursor:pointer;accent-color:var(-
 .novid .pts button.on i{position:absolute;left:0;top:0;bottom:0;background:linear-gradient(90deg,var(--brand),var(--gold));animation:novBar 3.6s linear forwards}
 @keyframes novBar{from{width:0}to{width:100%}}
 .novid .pts .ctl{margin-left:auto;width:auto;height:auto;background:transparent;color:var(--muted);font-size:12px;padding:2px 6px}
-@media (prefers-reduced-motion:reduce){.novid .quadro{transition:none}.novid .quadro.on .balao{animation:none;opacity:1}.novid .pts button.on i{animation:none;width:100%}}
 /* carregamento no meio da tela (1.66): farol com a lanterna girando e um arco que fecha a volta; fechou, a tela abre */
 .carregando.novo{display:none!important}
 #clOver{position:fixed;left:0;right:0;top:0;bottom:0;z-index:4;display:grid;place-items:center;background:color-mix(in srgb,var(--bg) 82%,transparent);opacity:0;pointer-events:none;transition:opacity .16s ease}
@@ -266,11 +265,9 @@ td.ck input,th.ck input{width:16px;height:16px;cursor:pointer;accent-color:var(-
 #clOver .t1{font-weight:700;color:var(--ink);font-size:16px}
 #clOver .t2{color:var(--muted);font-size:12.5px;max-width:420px}
 #clOver .pc{font-variant-numeric:tabular-nums;color:var(--brand);font-weight:700;font-size:12px}
-@media (prefers-reduced-motion:reduce){#clOver .logo-anim .r,#clOver .logo-anim .brilho{animation:none}}
 /* troca de tela suave */
 #tela.entrar>*{animation:telaEntra .22s ease-out both}
 @keyframes telaEntra{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
-@media (prefers-reduced-motion:reduce){.carregando .cl-raio,.carregando .cl-lamp,.carregando .cl-barra i,.carregando .cl-esq span,#tela.entrar>*{animation:none}}
 /* navegação */
 .nav{display:flex;gap:2px;flex-wrap:wrap;min-width:0;max-width:100%}
 .nav button{border:0;background:transparent;padding:8px 12px;border-radius:7px;font-weight:600;color:#dbe4ef;cursor:pointer}
