@@ -187,6 +187,25 @@ td.ck input,th.ck input{width:16px;height:16px;cursor:pointer;accent-color:var(-
 .carregando .cl-esq span{height:12px;border-radius:6px;background:linear-gradient(90deg,var(--soft) 0%,var(--line) 50%,var(--soft) 100%);background-size:200% 100%;animation:clBrilho 1.3s ease-in-out infinite}
 .carregando .cl-esq span:nth-child(2){width:86%}.carregando .cl-esq span:nth-child(3){width:64%}
 @keyframes clBrilho{0%{background-position:100% 0}100%{background-position:-100% 0}}
+/* carregamento no meio da tela (1.66): farol com a lanterna girando e um arco que fecha a volta; fechou, a tela abre */
+.carregando.novo{display:none!important}
+#clOver{position:fixed;left:0;right:0;top:0;bottom:0;z-index:4;display:grid;place-items:center;background:color-mix(in srgb,var(--bg) 82%,transparent);opacity:0;pointer-events:none;transition:opacity .16s ease}
+#clOver.on{opacity:1}
+#clOver .cx{display:grid;justify-items:center;gap:14px;text-align:center}
+#clOver .anel{position:relative;width:168px;height:168px}
+#clOver .anel svg.arco{position:absolute;inset:0;transform:rotate(-90deg)}
+#clOver .anel .fundo{fill:none;stroke:var(--line);stroke-width:7}
+#clOver .anel .prog{fill:none;stroke:url(#clGrad);stroke-width:7;stroke-linecap:round}
+#clOver .anel svg.far{position:absolute;left:34px;top:24px;width:100px;height:110px;overflow:visible}
+#clOver .feixe{transform-box:view-box;transform-origin:50px 30px;animation:clGira 1.8s linear infinite}
+#clOver .feixe path{fill:url(#clLuz)}
+@keyframes clGira{0%{transform:scaleX(1)}25%{transform:scaleX(.08)}50%{transform:scaleX(-1)}75%{transform:scaleX(.08)}100%{transform:scaleX(1)}}
+#clOver .lampada{animation:clLamp2 .9s ease-in-out infinite}
+@keyframes clLamp2{50%{fill:#fff6cf}}
+#clOver .t1{font-weight:700;color:var(--ink);font-size:16px}
+#clOver .t2{color:var(--muted);font-size:12.5px;max-width:420px}
+#clOver .pc{font-variant-numeric:tabular-nums;color:var(--brand);font-weight:700;font-size:12px}
+@media (prefers-reduced-motion:reduce){#clOver .feixe,#clOver .lampada{animation:none}}
 /* troca de tela suave */
 #tela.entrar>*{animation:telaEntra .22s ease-out both}
 @keyframes telaEntra{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
@@ -407,6 +426,15 @@ dialog.rh-dlg{width:min(860px,calc(100vw - 24px))}.rh-dlg h2{margin:0}
   </div></header>
   <div id="impTopo"><img alt="CPUSIS · Cem Por Um Sistemas" id="impLogo"><div><b id="impTit">Farol Contábil</b><span id="impSub"></span><span id="impData"></span></div></div>
   <main id="tela"></main>
+  <div id="clOver" aria-hidden="true"><div class="cx"><div class="anel">
+    <svg class="arco" viewBox="0 0 168 168"><defs><linearGradient id="clGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#2f6a9e"/><stop offset="1" stop-color="#f0c048"/></linearGradient></defs>
+      <circle class="fundo" cx="84" cy="84" r="76"/><circle class="prog" id="clProg" cx="84" cy="84" r="76" stroke-dasharray="477.5" stroke-dashoffset="477.5"/></svg>
+    <svg class="far" viewBox="0 0 100 110" aria-hidden="true"><defs><linearGradient id="clLuz" x1="0" x2="1"><stop offset="0" stop-color="#f0c048" stop-opacity=".95"/><stop offset="1" stop-color="#f0c048" stop-opacity="0"/></linearGradient></defs>
+      <g class="feixe"><path d="M50 28 L122 6 L122 50 Z"/><path d="M50 28 L-22 6 L-22 50 Z" style="opacity:.4"/></g>
+      <path d="M42 100h16l-3.5-58h-9z" fill="#0b2342"/><path d="M45 56l10.6-4.4.6 6.4-11.8 4.9zM44.2 72l12.6-5.3.7 6.6-13.9 5.8zM43.4 88l14.4-6 .6 6.6-15.6 6.5z" fill="#f0c048"/>
+      <rect x="40" y="22" width="20" height="12" rx="2" fill="#0b2342"/><rect class="lampada" x="44" y="24.5" width="12" height="7" rx="1.5" fill="#f0c048"/>
+      <path d="M40 22l10-9 10 9z" fill="#0b2342"/><rect x="48.8" y="8" width="2.4" height="6" rx="1" fill="#0b2342"/><rect x="38" y="34" width="24" height="3.4" rx="1.2" fill="#0b2342"/><rect x="30" y="100" width="40" height="5" rx="2.5" fill="#0b2342"/></svg>
+  </div><div class="t1" id="clT1">Carregando a tela…</div><div class="t2" id="clT2"></div><div class="pc" id="clPc">0%</div></div></div>
   <div id="impRodape">Farol Contábil · CPUSIS — Cem Por Um Sistemas · Epitaciolândia/AC</div>
   <footer class="rodape" id="rodape"></footer>
 </section>
@@ -519,11 +547,42 @@ var CL_FAROL = '<svg viewBox="0 0 56 44" aria-hidden="true"><path class="cl-raio
   '<path d="M23 40h10l-2-21h-6z" fill="#0b2342"/><path d="M24.7 25l6.2-2.6.4 3.6-6.9 2.9zM24.1 32.5l7.6-3.2.4 3.8-8.4 3.5z" fill="#f0c048"/>' +
   '<rect x="22.5" y="12" width="11" height="6" rx="1.2" fill="#0b2342"/><rect class="cl-lamp" x="25" y="13.4" width="6" height="3.2" rx=".8"/><path d="M23 12l5-5 5 5z" fill="#0b2342"/><rect x="18" y="40" width="20" height="2.6" rx="1.3" fill="#0b2342"/></svg>';
 function carregando(txt, detalhe) {
-  return '<div class="card carregando novo" role="status" aria-live="polite"><div class="cl-top"><div class="cl-farol">' + CL_FAROL + '</div>' +
+  return '<div class="card carregando novo" role="status" aria-live="polite" data-t="' + esc(txt) + '" data-d="' + esc(detalhe || '') + '"><div class="cl-top"><div class="cl-farol">' + CL_FAROL + '</div>' +
     '<div class="cl-txt">' + esc(txt) + (detalhe ? '<small>' + esc(detalhe) + '</small>' : '') + '</div></div>' +
     '<div class="cl-barra"><i></i></div><div class="cl-esq"><span></span><span></span><span></span></div></div>';
 }
+// carregamento no meio da tela: enquanto existir um "carregando" na página, o arco vai enchendo; quando o conteúdo chega,
+// o arco fecha a volta (rápido) e a tela abre na hora
+var CL = { ativo: false, p: 0, fim: false, raf: 0, ini: 0 };
+function clPintar() {
+  var o = $('clOver'); if (!o) return;
+  $('clProg').setAttribute('stroke-dashoffset', String(477.5 * (1 - CL.p)));
+  $('clPc').textContent = Math.round(CL.p * 100) + '%';
+}
+function clPasso() {
+  if (CL.fim) {
+    CL.p = Math.min(1, CL.p + 0.09); clPintar();
+    if (CL.p >= 1) { $('clOver').classList.remove('on'); CL.ativo = false; CL.fim = false; CL.raf = 0; return; }
+  } else {
+    var seg = (performance.now() - CL.ini) / 1000;
+    CL.p = Math.min(0.94, 0.94 * (1 - Math.exp(-seg / 2.2)));   // vai enchendo e desacelera perto do fim, sem nunca fechar sozinho
+    clPintar();
+  }
+  CL.raf = requestAnimationFrame(clPasso);
+}
+function clVerificar() {
+  var c = document.querySelector('#tela .carregando.novo'), o = $('clOver'); if (!o) return;
+  if (c && !CL.ativo) {
+    CL.ativo = true; CL.fim = false; CL.p = 0; CL.ini = performance.now();
+    $('clT1').textContent = c.getAttribute('data-t') || 'Carregando a tela…'; $('clT2').textContent = c.getAttribute('data-d') || '';
+    clPintar(); o.classList.add('on'); if (!CL.raf) CL.raf = requestAnimationFrame(clPasso);
+  } else if (c && CL.ativo) { $('clT1').textContent = c.getAttribute('data-t') || $('clT1').textContent; $('clT2').textContent = c.getAttribute('data-d') || ''; }
+  else if (!c && CL.ativo && !CL.fim) CL.fim = true;
+}
 // troca de tela suave: cada vez que o conteúdo principal muda, ele entra com um leve "fade"
+(function () {
+  var t0 = document.getElementById('tela'); if (t0 && window.MutationObserver) new MutationObserver(clVerificar).observe(t0, { childList: true, subtree: true });
+})();
 (function () {
   var t = document.getElementById('tela'); if (!t || !window.MutationObserver) return;
   new MutationObserver(function (m) {
@@ -4470,7 +4529,7 @@ function guiaAuto() {
   }
 
   /* ---------------- calculadoras (SN e LP) ---------------- */
-  window.VERSAO_PORTAL = '1.65';
+  window.VERSAO_PORTAL = '1.66';
   // as calculadoras vêm do servidor só depois do login (o código não fica publicado em lugar nenhum)
   var CALC_SEL = null, CALC_URL = {};
   window.portalArquivo = function (nome) { return chamar('portalApp', TOKEN, nome).then(function (r) { return r.texto; }); };
