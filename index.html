@@ -108,7 +108,7 @@ tr.apagado td{opacity:.6}
 .abas{display:flex;gap:4px;overflow-x:auto;border-bottom:1px solid var(--line)}
 .rh-layout{display:grid;grid-template-columns:236px minmax(0,1fr);gap:18px;align-items:start;margin-top:10px}
 .rh-menu{position:sticky;top:12px;display:flex;flex-direction:column;gap:2px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 8px;grid-column:1;grid-row:1}
-#rhCorpo{grid-column:2;grid-row:1;min-width:0}
+.rh-dir{grid-column:2;grid-row:1;min-width:0}.rh-dir>.rh-regra:first-child,.rh-dir>.card:first-child{margin-top:0}
 .rh-menu-g{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);padding:10px 10px 4px}
 .rh-menu-g:first-child{padding-top:2px}
 .rh-menu .tab{display:flex;align-items:center;gap:10px;width:100%;text-align:left;border:0;border-radius:9px;padding:9px 10px;color:var(--ink);font-weight:600;white-space:normal}
@@ -119,7 +119,7 @@ tr.apagado td{opacity:.6}
 .rh-menu .tab[aria-selected=true] svg{color:var(--brand)}
 .rh-menu-n{font-size:12px;font-weight:700;color:var(--muted);background:var(--soft);border-radius:999px;padding:1px 8px}
 .rh-menu-n.alerta{background:var(--bad);color:#fff}
-@media (max-width:900px){.rh-layout{grid-template-columns:1fr}.rh-menu{position:static;grid-column:1;grid-row:1;flex-direction:row;overflow-x:auto;padding:6px}.rh-menu-g{display:none}.rh-menu .tab{white-space:nowrap;width:auto}#rhCorpo{grid-row:2}}
+@media (max-width:900px){.rh-layout{grid-template-columns:1fr}.rh-menu{position:static;grid-column:1;grid-row:1;flex-direction:row;overflow-x:auto;padding:6px}.rh-menu-g{display:none}.rh-menu .tab{white-space:nowrap;width:auto}.rh-dir{grid-column:1;grid-row:2}}
 .tab{white-space:nowrap}
 .sub{overflow-wrap:anywhere}
 .tab{border:0;background:transparent;padding:9px 12px;border-bottom:2px solid transparent;color:var(--muted);font-weight:600;cursor:pointer}
@@ -743,9 +743,9 @@ function rhDesenharEmpresa() {
     ['dados', 'Dados da empresa'], ['horas', 'Horas extras e banco'], ['ponto', 'Batidas e ajustes' + (r.aguardando ? ' 🔔' + r.aguardando : '')], ['banco', 'Banco de horas'], ['fecha', 'Fechamento do mês']];
   $('tela').innerHTML = rhTopo(e.cliente, true) +
     '<p class="sub rh-sub">' + esc(e.contabilidade) + (e.cnpj ? ' · CNPJ ' + esc(e.cnpj) : ' · <b style="color:var(--bad)">sem CNPJ cadastrado</b>') + '</p>' +
-    rhRegraHtml(r.regra, r.fases) +
+    '<div class="rh-layout"><div class="rh-dir">' + rhRegraHtml(r.regra, r.fases) +
     (r.aguardando && RH.aba !== 'ponto' ? '<div class="card rh-avisos">🔔 <b>Observação:</b> ' + r.aguardando + ' solicitação(ões) de ajuste de ponto aguardando decisão. <button type="button" class="lnk" id="rhIrSol">Ver agora →</button></div>' : '') +
-    '<div class="rh-layout"><div id="rhCorpo"></div>' + rhMenuVertical(abas) + '</div>';
+    '<div id="rhCorpo"></div></div>' + rhMenuVertical(abas) + '</div>';
   rhLigarTopo();
   document.querySelectorAll('.rh-menu .tab').forEach(function (b) { b.onclick = function () { RH.aba = b.dataset.a; rhDesenharEmpresa(); }; });
   if ($('rhIrSol')) $('rhIrSol').onclick = function () { RH.aba = 'ponto'; RH.filtroAj = 'pendente'; rhDesenharEmpresa(); };
@@ -4346,7 +4346,7 @@ function guiaAuto() {
   }
 
   /* ---------------- calculadoras (SN e LP) ---------------- */
-  window.VERSAO_PORTAL = '1.60';
+  window.VERSAO_PORTAL = '1.61';
   // as calculadoras vêm do servidor só depois do login (o código não fica publicado em lugar nenhum)
   var CALC_SEL = null, CALC_URL = {};
   window.portalArquivo = function (nome) { return chamar('portalApp', TOKEN, nome).then(function (r) { return r.texto; }); };
