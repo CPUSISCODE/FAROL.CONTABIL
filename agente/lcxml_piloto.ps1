@@ -30,7 +30,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$VERSAO = '2.12'
+$VERSAO = '2.13'
 $BASE = $PSScriptRoot
 if (-not $Config) { $Config = Join-Path $BASE 'config.json' }
 $PASTA_LOG = Join-Path $BASE 'logs'
@@ -1572,7 +1572,9 @@ try {
           $situacao = 'SEM MOVIMENTO'
           Log '   nenhum XML neste mês ainda - nada a enviar'
         } else {
-          $zipIgual = ($anterior -and $anterior.hash -eq $info.hash)
+          # 2.13: o destino (contabilidade/cliente/subpasta) faz parte do controle — se o cliente mudar de contabilidade, o mês vai de novo para a pasta nova
+          $destinoEnvio = '{0}|{1}|{2}' -f $emp.contabilidade, $emp.cliente, $emp.subpasta
+          $zipIgual = ($anterior -and $anterior.hash -eq $info.hash -and ((-not $anterior.destino) -or $anterior.destino -eq $destinoEnvio))
           $resumoIgual = ($zipIgual -and $anterior.resumoV -eq $VERSAO)
           if ($zipIgual) {
             $situacao = 'SEM ALTERAÇÃO'
@@ -1586,7 +1588,7 @@ try {
             try { [void](Enviar-Arquivo $emp $mes $jsonPath ($mes.ToString('yyyy-MM') + '.json') 'portal'); $resumoV = $VERSAO; Log '   resumo fiscal enviado ao portal' }
             catch { Log ('   aviso: resumo do portal não enviado: ' + $_.Exception.Message) }
           }
-          $estado[$chaveEstado] = @{ hash = $info.hash; enviadoEm = (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'); tamanho = $tam; resumoV = $resumoV }
+          $estado[$chaveEstado] = @{ hash = $info.hash; enviadoEm = (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'); tamanho = $tam; resumoV = $resumoV; destino = $destinoEnvio }
           Gravar-Estado $estado
         }
         [void](Chamar-Receptor @{ acao = 'concluir'; contabilidade = $emp.contabilidade; cliente = $emp.cliente; subpasta = $emp.subpasta; cnpj = $emp.cnpj;

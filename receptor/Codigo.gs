@@ -40,7 +40,7 @@ var CONFIG = {
   GUARDAR_DIAS: 10, GUARDAR_SEMANAS: 0, GUARDAR_MESES: 0   // no máximo 10 dias (um backup por dia; mais velhos que 10 dias são apagados)
 };
 
-var VERSAO = '1.34';
+var VERSAO = '1.35';
 var PASTA_PORTAL = '_PORTAL_DADOS';   // resumos fiscais (JSON) e versão do agente
 var MESES = ['JANEIRO','FEVEREIRO','MARCO','ABRIL','MAIO','JUNHO','JULHO','AGOSTO','SETEMBRO','OUTUBRO','NOVEMBRO','DEZEMBRO'];
 var MESES_TXT = ['JANEIRO','FEVEREIRO','MARÇO','ABRIL','MAIO','JUNHO','JULHO','AGOSTO','SETEMBRO','OUTUBRO','NOVEMBRO','DEZEMBRO'];
@@ -691,21 +691,15 @@ function portalArquivo(token, contab, cliente, subpasta, mes) {
   logAcesso_(s.login, 'download', contab + ' / ' + cliente + (subpasta ? ' / ' + subpasta : '') + ' / ' + mes);
   if (!podeVer_(s, contab, cliente)) throw new Error('Sem permissão para esta contabilidade.');
   var ano = Number(mes.slice(0, 4)), m = Number(mes.slice(5, 7));
-  var pAno = existente_(existente_(existente_(pastaRaiz_(), contab), cliente), formatar_(CONFIG.FORMATO_ANO, ano, m));
-  var p = pAno;
-  if (p && subpasta) p = existente_(p, subpasta);
-  p = existente_(p, formatar_(CONFIG.FORMATO_MES, ano, m));
-  if (!p && subpasta) p = existente_(pAno, formatar_(CONFIG.FORMATO_MES, ano, m));   // mês solto no ano (cliente com uma subpasta só)
+  var p = pastaMesCliente_(contab, cliente, subpasta, ano, m);
   if (!p) throw new Error('Pasta do mês não encontrada no Drive.');
-  var it = p.getFiles(), arq = null;
-  var outros = null, todos = [];
-  while (it.hasNext()) {
-    var f = it.next(); if (f.isTrashed() || !/\.zip$/i.test(f.getName())) continue;
-    todos.push(f);
+  var arq = null, outros = null, todos = zipsDoMes_(p, 0);
+  todos.forEach(function (f) {
     if (/ - XML \d{2}\.\d{4}\.zip$/i.test(f.getName())) { if (!arq || f.getLastUpdated() > arq.getLastUpdated()) arq = f; }   // ZIP do agente
     else if (!outros || f.getSize() > outros.getSize()) outros = f;                                                            // ZIP enviado à mão
-  }
+  });
   if (!arq) arq = outros;
+  if (!arq) { arq = zipDosXmlSoltos_(p, cliente, ano, m); if (arq) todos = [arq]; }   // 1.35: só XML soltos na pasta → monta um ZIP
   if (!arq) throw new Error('ZIP do mês não encontrado.');
   var info = function (x) { var t = x.getSize(); return { id: x.getId(), nome: x.getName(), tamanho: t, partes: Math.max(1, Math.ceil(t / PARTE)), atualizado: x.getLastUpdated().toISOString() }; };
   // 1.32: todos os ZIP do mês (o robô do Avante grava um por tipo: NFe, NFCe, MDFe, NFe Entradas). O principal vem primeiro.
@@ -713,6 +707,54 @@ function portalArquivo(token, contab, cliente, subpasta, mes) {
   r.arquivos = [info(arq)].concat(todos.filter(function (x) { return x.getId() !== arq.getId(); }).map(info));   // 1.33: cópia, não o próprio objeto (evita JSON circular)
   return r;
 }
+// 1.35: a pasta do mês pode estar em lugares diferentes, conforme quem enviou:
+//   agente: cliente / XML AAAA / [subpasta] / MM.AAAA     envio à mão: cliente / AAAA / MM.AAAA, cliente / [subpasta] / MM.AAAA ...
+function pastaMesCliente_(contab, cliente, subpasta, ano, m) {
+  var pCli = existente_(existente_(pastaRaiz_(), contab), cliente);
+  if (!pCli) return null;
+  var nMes = formatar_(CONFIG.FORMATO_MES, ano, m);
+  var anos = [existente_(pCli, formatar_(CONFIG.FORMATO_ANO, ano, m)), existente_(pCli, String(ano))].filter(Boolean);
+  var c = [];
+  anos.forEach(function (pa) { if (subpasta) c.push(existente_(existente_(pa, subpasta), nMes)); });
+  anos.forEach(function (pa) { c.push(existente_(pa, nMes)); });                 // mês solto no ano (cliente com uma subpasta só)
+  if (subpasta) c.push(existente_(existente_(pCli, subpasta), nMes));
+  c.push(existente_(pCli, nMes));
+  for (var i = 0; i < c.length; i++) if (c[i]) return c[i];
+  return acharPastaMes_(pCli, nMes, subpasta, 0, false);
+}
+// procura a pasta do mês até 3 níveis abaixo do cliente; com subpasta, só aceita se o caminho passar por ela (não mistura filiais)
+function acharPastaMes_(pasta, nMes, subpasta, nivel, passouSub) {
+  if (nivel > 3) return null;
+  var alvo = normal_(nMes), sub = subpasta ? normal_(subpasta) : '', it = pasta.getFolders(), filhos = [];
+  while (it.hasNext()) {
+    var f = it.next(); if (f.isTrashed()) continue;
+    var n = normal_(f.getName()), passou = passouSub || (!!sub && n === sub);
+    if (n === alvo && (!sub || passouSub)) return f;
+    filhos.push([f, passou]);
+  }
+  for (var i = 0; i < filhos.length; i++) { var r = acharPastaMes_(filhos[i][0], nMes, subpasta, nivel + 1, filhos[i][1]); if (r) return r; }
+  return null;
+}
+// todos os ZIP do mês, inclusive dentro de subpastas (envio à mão: NFCe, NFe Entradas, Notas Recebidas...)
+function zipsDoMes_(pasta, nivel) {
+  var out = [], it = pasta.getFiles();
+  while (it.hasNext()) { var f = it.next(); if (!f.isTrashed() && /\.zip$/i.test(f.getName())) out.push(f); }
+  if (nivel < 3) { var d = pasta.getFolders(); while (d.hasNext()) { var s = d.next(); if (!s.isTrashed()) out = out.concat(zipsDoMes_(s, nivel + 1)); } }
+  return out;
+}
+// pasta só com XML soltos: junta num ZIP (guardado na própria pasta, para as próximas vezes)
+function zipDosXmlSoltos_(pasta, cliente, ano, m) {
+  var blobs = [], vistos = {}, tam = 0, junta = function (p, nivel) {
+    var it = p.getFiles();
+    while (it.hasNext()) { var f = it.next(); if (!f.isTrashed() && /\.xml$/i.test(f.getName())) { tam += f.getSize(); if (tam > 40 * 1024 * 1024) throw new Error('XML soltos demais nesta pasta para juntar num ZIP (acima de 40 MB). Envie o mês compactado.'); var bl = f.getBlob(), nm = bl.getName() || f.getName(); if (vistos[nm]) { nm = (blobs.length + 1) + '_' + nm; bl.setName(nm); } vistos[nm] = 1; blobs.push(bl); } }
+    if (nivel < 3) { var d = p.getFolders(); while (d.hasNext()) { var s = d.next(); if (!s.isTrashed()) junta(s, nivel + 1); } }
+  };
+  junta(pasta, 0);
+  if (!blobs.length) return null;
+  var nome = String(cliente).replace(/[\\\/:*?"<>|]/g, '-') + ' - XML soltos ' + ('0' + m).slice(-2) + '.' + ano + '.zip';
+  return pasta.createFile(Utilities.zip(blobs, nome));
+}
+
 function portalParte(token, id, parte) {
   var s = sessao_(token);
   var arq = DriveApp.getFileById(id);
