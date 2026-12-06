@@ -123,7 +123,7 @@ export function criarFin(C: Ctx) {
       if (nivel === 'operar') throw new Error('Só o operador do BPO pode fazer isso.');
       return { s, operador: false, empresa: true };
     }
-    if (nivel !== 'ver' || !C.podeVer(s, contab)) throw new Error('Sem acesso a esta empresa.');
+    if (nivel !== 'ver' || !C.podeVerUnidade(s, contab, cliente)) throw new Error('Sem acesso a esta empresa.');
     return { s, operador: false, empresa: false };
   }
   async function bpoDe(contab: string, cliente: string) {
@@ -171,7 +171,7 @@ export function criarFin(C: Ctx) {
     const { data, error } = await db.from('bpo').select('*').order('contab_n').order('cliente_n'); erro(error);
     const { data: us } = await db.from('usuarios').select('login, empresa_contab, empresa_cliente').not('empresa_cliente', 'is', null);
     const logins: Record<string, string> = {}; (us || []).forEach((u: any) => (logins[C.normal(u.empresa_contab) + '|' + C.normal(u.empresa_cliente)] = u.login));
-    const carteira = (data || []).filter((b: any) => adm || C.podeVer(s, b.contabilidade)).map((b: any) => ({
+    const carteira = (data || []).filter((b: any) => adm || C.podeVerUnidade(s, b.contabilidade, b.cliente)).map((b: any) => ({
       contabilidade: b.contabilidade, cliente: b.cliente, ativo: b.ativo, inicio: b.inicio || '', operador: b.operador, obs: b.obs,
       ultimoOfx: b.ultimo_ofx || '', pendencias: b.pendencias, saldo: Number(b.saldo || 0), telefones: b.whatsapp || [], login: logins[b.contab_n + '|' + b.cliente_n] || '',
     }));

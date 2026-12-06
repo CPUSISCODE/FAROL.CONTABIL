@@ -4990,7 +4990,9 @@ function guiaAuto() {
   function rotuloAlcance(u) {
     if (u.perfil === 'admin' || u.perfil === 'cpusis') return '<span class="pill">todas as contabilidades</span>';
     if (u.perfil === 'cliente') return '<span class="pill info">' + esc(u.empresa_cliente) + '</span> <span class="sub">' + esc(u.empresa_contab) + '</span>';
-    return esc(u.contabs.join(', '));
+    var set = (u.setores || []).map(function (x) { return '<span class="ac-tag">' + esc((AC.setores && AC.setores[x] && AC.setores[x].nome) || x) + '</span>'; }).join(' ');
+    var cart = (u.clientesCarteira || []).length ? ' <span class="pill info" title="' + esc(u.clientesCarteira.map(function (x) { return x.split('|')[1]; }).join(', ')) + '">' + int(u.clientesCarteira.length) + ' cliente(s)</span>' : '';
+    return esc(u.contabs.join(', ')) + cart + (set ? ' ' + set : '');
   }
   function acLogins() {
     var filtro = '';
@@ -5056,14 +5058,51 @@ function guiaAuto() {
       } else {
         h = '<fieldset style="border:1px solid var(--line);border-radius:9px;padding:10px 12px"><legend class="sub">Contabilidades que este login vê</legend><div class="ac-grid">' +
           AC.contabilidades.map(function (c) { return '<label><input type="checkbox" data-ct value="' + esc(c) + '"' + (u.contabs.indexOf(c) >= 0 ? ' checked' : '') + '>' + esc(c) + '</label>'; }).join('') + '</div></fieldset>';
+        if (p === 'contador' && AC.setores) {
+          var cart = u.clientesCarteira || [];
+          h += '<fieldset style="border:1px solid var(--line);border-radius:9px;padding:10px 12px"><legend class="sub">Setores em que trabalha</legend><div class="ac-grid">' +
+            Object.keys(AC.setores).map(function (k) { return '<label><input type="checkbox" data-st value="' + k + '"' + ((u.setores || []).indexOf(k) >= 0 ? ' checked' : '') + '><span>' + esc(AC.setores[k].nome) + (AC.setores[k].modulos.length ? '' : ' <span class="sub">(em breve)</span>') + '</span></label>'; }).join('') + '</div>' +
+            '<p class="nota" style="margin:6px 0 0">Os módulos abaixo acompanham os setores marcados. Sem setor marcado, vale a escolha módulo a módulo.</p></fieldset>' +
+            '<fieldset style="border:1px solid var(--line);border-radius:9px;padding:10px 12px"><legend class="sub">Clientes que ele atende</legend>' +
+            '<label class="ck"><input type="radio" name="aCart" value="todos"' + (cart.length ? '' : ' checked') + '> Todos os clientes das contabilidades marcadas</label>' +
+            '<label class="ck"><input type="radio" name="aCart" value="lista"' + (cart.length ? ' checked' : '') + '> Só os clientes que eu escolher</label>' +
+            '<div id="aCartBox"' + (cart.length ? '' : ' class="hidden"') + '><div class="ferr"><input type="search" id="aCartBusca" placeholder="Buscar cliente" style="flex:1"><button class="btn sec" type="button" id="aCartTodos">Marcar os visíveis</button><button class="btn sec" type="button" id="aCartNenhum">Desmarcar todos</button><span class="sub" id="aCartQtd"></span></div>' +
+            '<div class="ac-grid" id="aCartLista" style="max-height:240px;overflow:auto"></div>' +
+            '<p class="nota" style="margin:6px 0 0">Cliente novo da contabilidade não entra sozinho nesta lista: o gestor marca quando ele passar a atender.</p></div></fieldset>';
+        }
       }
       $('aAlc').innerHTML = h;
+      if ($('aCartLista')) {
+        var marcados = {}; (u.clientesCarteira || []).forEach(function (x) { marcados[norm(x)] = x; });
+        var listaCart = function () {
+          var cts = Array.prototype.map.call(d.querySelectorAll('[data-ct]:checked'), function (x) { return x.value; }), b = norm($('aCartBusca').value || ''), out = [];
+          cts.forEach(function (c) { (AC.clientes[c] || []).forEach(function (k) { if (!b || norm(k).indexOf(b) >= 0) out.push([c, k]); }); });
+          d.querySelectorAll('[data-cl]').forEach(function (x) { if (x.checked) marcados[norm(x.value)] = x.value; else delete marcados[norm(x.value)]; });
+          $('aCartLista').innerHTML = out.length ? out.map(function (x) { var v = x[0] + '|' + x[1]; return '<label><input type="checkbox" data-cl value="' + esc(v) + '"' + (marcados[norm(v)] ? ' checked' : '') + '><span>' + esc(x[1]) + (cts.length > 1 ? ' <span class="sub">' + esc(x[0]) + '</span>' : '') + '</span></label>'; }).join('') : '<p class="nota">Marque antes as contabilidades.</p>';
+          $('aCartQtd').textContent = Object.keys(marcados).length + ' marcado(s)';
+          d.querySelectorAll('[data-cl]').forEach(function (x) { x.onchange = function () { if (x.checked) marcados[norm(x.value)] = x.value; else delete marcados[norm(x.value)]; $('aCartQtd').textContent = Object.keys(marcados).length + ' marcado(s)'; }; });
+        };
+        d._marcados = marcados;
+        $('aCartBusca').oninput = listaCart;
+        d.querySelectorAll('[data-ct]').forEach(function (x) { x.addEventListener('change', listaCart); });
+        d.querySelectorAll('input[name="aCart"]').forEach(function (x) { x.onchange = function () { $('aCartBox').classList.toggle('hidden', x.value !== 'lista' || !x.checked); }; });
+        $('aCartTodos').onclick = function () { d.querySelectorAll('[data-cl]').forEach(function (x) { x.checked = true; marcados[norm(x.value)] = x.value; }); $('aCartQtd').textContent = Object.keys(marcados).length + ' marcado(s)'; };
+        $('aCartNenhum').onclick = function () { Object.keys(marcados).forEach(function (k) { delete marcados[k]; }); d.querySelectorAll('[data-cl]').forEach(function (x) { x.checked = false; }); $('aCartQtd').textContent = '0 marcado(s)'; };
+        listaCart();
+      }
       if ($('aEmpC')) {
         var enche = function () { var l = AC.clientes[$('aEmpC').value] || []; $('aEmpK').innerHTML = l.map(function (k) { return '<option' + (k === u.empresa_cliente ? ' selected' : '') + '>' + esc(k) + '</option>'; }).join(''); };
         $('aEmpC').onchange = enche; enche();
       }
       var P = AC.perfis[p], ef = u.perfil === p && u.modulos ? u.modulosEfetivos : P.padrao;
       $('aMods').innerHTML = P.max.map(function (m) { return '<label><input type="checkbox" data-md value="' + m + '"' + (ef.indexOf(m) >= 0 ? ' checked' : '') + (m === 'usuarios' && AC.nivel !== 'tudo' ? ' disabled' : '') + '><span>' + esc(AC.modulos[m]) + '</span></label>'; }).join('');
+      // setores mandam nos módulos: marcar/desmarcar um setor liga só as telas dele
+      d.querySelectorAll('[data-st]').forEach(function (x) { x.onchange = function () {
+        var sts = Array.prototype.map.call(d.querySelectorAll('[data-st]:checked'), function (y) { return y.value; });
+        if (!sts.length) return;
+        var ok = {}; sts.forEach(function (k) { AC.setores[k].modulos.forEach(function (m) { ok[m] = 1; }); });
+        d.querySelectorAll('[data-md]').forEach(function (y) { if (!y.disabled) y.checked = !!ok[y.value]; });
+      }; });
     };
     $('aPerfil').onchange = alcance; alcance();
     $('aGerar').onclick = function () { $('aSenha').value = senhaAleatoria(); $('aTrocar').checked = true; };
@@ -5081,7 +5120,11 @@ function guiaAuto() {
         contabs: Array.prototype.map.call(d.querySelectorAll('[data-ct]:checked'), function (x) { return x.value; }),
         empresa_contab: $('aEmpC') ? $('aEmpC').value : '', empresa_cliente: $('aEmpK') ? $('aEmpK').value : '',
         modulos: mods.length === P.padrao.length && P.padrao.every(function (m) { return mods.indexOf(m) >= 0; }) ? null : mods,
+        setores: Array.prototype.map.call(d.querySelectorAll('[data-st]:checked'), function (x) { return x.value; }),
+        clientes: (function () { var r = d.querySelector('input[name="aCart"]:checked'), m = d._marcados || {}; if (!r || r.value !== 'lista') return []; return Object.keys(m).map(function (k) { return m[k]; }); })(),
         senha: $('aSenha').value, trocar_senha: $('aTrocar').checked, ativo: $('aAtivo').checked, obs: $('aObs').value };
+      var rc = d.querySelector('input[name="aCart"]:checked');
+      if (rc && rc.value === 'lista' && !dados.clientes.length) { $('aErro').textContent = 'Marque pelo menos um cliente, ou escolha "Todos os clientes".'; return; }
       $('aSalvar').disabled = true; $('aErro').textContent = '';
       chamar('portalSalvarUsuario', TOKEN, dados).then(function (r) {
         AC = r; d.close(); desenharAcessos();
@@ -5133,7 +5176,7 @@ function guiaAuto() {
   }
 
   /* ---------------- calculadoras (SN e LP) ---------------- */
-  window.VERSAO_PORTAL = '1.75';
+  window.VERSAO_PORTAL = '1.76';
   // as calculadoras vêm do servidor só depois do login (o código não fica publicado em lugar nenhum)
   var CALC_SEL = null, CALC_URL = {};
   window.portalArquivo = function (nome) { return chamar('portalApp', TOKEN, nome).then(function (r) { return r.texto; }); };

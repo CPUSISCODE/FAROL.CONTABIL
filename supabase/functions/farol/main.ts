@@ -95,12 +95,19 @@ export const PERFIS: Record<string, { nome: string; max: string[]; padrao: strin
     padrao: ['painel', 'clientes', 'resumo', 'xml', 'conferencia', 'produtos', 'calculadora', 'reuniao', 'bpo'] },
   cliente: { nome: 'Cliente (empresa)', max: ['resumo', 'xml', 'conferencia', 'produtos', 'calculadora', 'bpo'], padrao: ['resumo', 'xml', 'conferencia', 'produtos', 'calculadora', 'bpo'] },
 };
+// setores da contabilidade (1.76): o gestor escolhe o setor e o portal libera as telas dele
+export const SETORES: Record<string, { nome: string; modulos: string[] }> = {
+  fiscal: { nome: 'Fiscal', modulos: ['painel', 'clientes', 'resumo', 'xml', 'conferencia', 'produtos', 'calculadora', 'reuniao'] },
+  rh: { nome: 'RH', modulos: [] },   // módulo de RH do portal: entra quando for liberado às contabilidades
+  financeiro: { nome: 'Financeiro', modulos: ['clientes', 'bpo'] },
+};
+const chaveCli = (contab: unknown, cliente: unknown) => normal(contab) + '|' + normal(String(cliente || '').split(' / ')[0]);
 function modulosDe(perfil: string, escolhidos: string[] | null): string[] {
   const p = PERFIS[perfil] || PERFIS.contador;
   return escolhidos && escolhidos.length ? p.max.filter((m) => escolhidos.includes(m)) : p.padrao.slice();
 }
 
-type Sessao = { login: string; nome: string; contabs: string[]; empresa?: { contabilidade: string; cliente: string } | null; perfil?: string; modulos?: string[] };
+type Sessao = { login: string; nome: string; contabs: string[]; empresa?: { contabilidade: string; cliente: string } | null; perfil?: string; modulos?: string[]; clientes?: string[]; setores?: string[] };
 function perfilDe(s: Sessao): string { return s.perfil || (s.contabs.includes('*') ? 'admin' : s.empresa ? 'cliente' : 'contador'); }
 function temModulo(s: Sessao, ...ms: string[]): boolean {
   const mods = s.modulos || modulosDe(perfilDe(s), null);
@@ -115,7 +122,10 @@ function podeVer(s: Sessao, contab: string): boolean {
 }
 function podeVerUnidade(s: Sessao, contab: unknown, cliente: unknown): boolean {
   if (s.empresa) return normal(s.empresa.contabilidade) === normal(contab) && normal(s.empresa.cliente) === normal(cliente);
-  return podeVer(s, String(contab));
+  if (!podeVer(s, String(contab))) return false;
+  // colaborador com carteira definida pelo gestor: só os clientes dela
+  if (s.clientes && s.clientes.length) return s.clientes.includes(chaveCli(contab, cliente));
+  return true;
 }
 
 // ---------------------------------------------------------------- pedido atual (IP / navegador) e auditoria
@@ -168,6 +178,8 @@ async function portalLogin(login: unknown, senha: unknown) {
   await db.rpc('login_sucesso', { p_login: l, p_ip: IP || '' });
   const perfil = u.perfil || (Array.isArray(u.contabs) && u.contabs.includes('*') ? 'admin' : u.empresa_cliente ? 'cliente' : 'contador');
   const s: Sessao = { login: l, nome: u.nome || l, contabs: u.contabs || [], perfil, modulos: modulosDe(perfil, u.modulos) };
+  if (perfil === 'contador' && Array.isArray(u.clientes) && u.clientes.length) s.clientes = u.clientes.map((x: string) => { const [c, k] = String(x).split('|'); return chaveCli(c, k); });
+  if (Array.isArray(u.setores) && u.setores.length) s.setores = u.setores;
   if (perfil === 'admin' || perfil === 'cpusis') s.contabs = ['*'];
   if (perfil === 'cliente') {
     if (!u.empresa_contab || !u.empresa_cliente) return { ok: false, erro: 'Login de cliente sem empresa vinculada. Fale com a contabilidade.' };
@@ -231,7 +243,7 @@ async function unidadesVisiveis0(s: Sessao) {
     erroDb(error); return data || [];
   }
   const us = await todas<any>(() => db.from('unidades').select('id, contabilidade, cliente, subpasta, drive_pid').order('contab_n').order('cliente_n').order('subpasta_n'));
-  return us.filter((u) => podeVer(s, u.contabilidade));
+  return us.filter((u) => podeVerUnidade(s, u.contabilidade, u.cliente));
 }
 async function portalDados(token: unknown) {
   const s = await sessao(token);
@@ -251,7 +263,7 @@ async function portalDados(token: unknown) {
     const env = await todas<any>(() => db.from('envios').select('contabilidade, cliente, mes, ultimo_contato, situacao, mensagem, maquina, versao'));
     const fora = await inativos();
     env.forEach((e) => {
-      if (!podeVer(s, e.contabilidade)) return;
+      if (!podeVerUnidade(s, e.contabilidade, e.cliente)) return;
       if (fora.has(normal(e.contabilidade) + '|' + normal(String(e.cliente || '').split(' / ')[0])) || fora.has(normal(e.contabilidade) + '|' + normal(e.cliente))) return;
       painel[normal(e.contabilidade) + '|' + normal(e.cliente) + '|' + e.mes] = {
         ultimoContato: e.ultimo_contato ? new Date(e.ultimo_contato).toISOString() : '', situacao: e.situacao || '', mensagem: e.mensagem || '',
@@ -407,7 +419,7 @@ function alcanceDoGestor(s: Sessao, u: any): boolean {   // o gestor só mexe em
 }
 function usuarioPublico(u: any) {
   return { login: u.login, nome: u.nome || '', email: u.email || '', perfil: u.perfil || 'contador', contabs: u.contabs || [], empresa_contab: u.empresa_contab || '', empresa_cliente: u.empresa_cliente || '',
-    modulos: u.modulos || null, modulosEfetivos: modulosDe(u.perfil || 'contador', u.modulos), ativo: u.ativo !== false, trocar_senha: !!u.trocar_senha, temSenha: !!u.senha_hash,
+    modulos: u.modulos || null, modulosEfetivos: modulosDe(u.perfil || 'contador', u.modulos), setores: u.setores || [], clientesCarteira: u.clientes || [], ativo: u.ativo !== false, trocar_senha: !!u.trocar_senha, temSenha: !!u.senha_hash,
     ultimo_acesso: u.ultimo_acesso || '', criado_em: u.criado_em || '', criado_por: u.criado_por || '', senha_em: u.senha_em || '', obs: u.obs || '', senhaAntiga: !/^p2\$/.test(String(u.senha_hash || '')) };
 }
 async function portalUsuarios(token: unknown) {
@@ -428,7 +440,7 @@ async function portalUsuarios(token: unknown) {
   const perfisPermitidos = nivel === 'tudo' ? Object.keys(PERFIS) : ['contador', 'cliente'];
   return {
     usuarios: us.map((u: any) => ({ ...usuarioPublico(u), acessos30: uso[u.login]?.login || 0, downloads30: uso[u.login]?.download || 0, falhas30: uso[u.login]?.login_falhou || 0, sessoes: abertas[u.login] || 0 })),
-    perfis: Object.fromEntries(perfisPermitidos.map((p) => [p, PERFIS[p]])), modulos: MODULOS, contabilidades: contabs, clientes: cli, nivel, eu: s.login,
+    perfis: Object.fromEntries(perfisPermitidos.map((p) => [p, PERFIS[p]])), modulos: MODULOS, setores: SETORES, contabilidades: contabs, clientes: cli, nivel, eu: s.login,
   };
 }
 async function portalSalvarUsuario(token: unknown, d: any) {
@@ -462,10 +474,26 @@ async function portalSalvarUsuario(token: unknown, d: any) {
     if (!cs.every((c) => podeVer(s, c))) throw new Error('Você só pode dar acesso às suas contabilidades.');
   }
   if (original === s.login && (perfil !== perfilDe(s) || d.ativo === false)) throw new Error('Você não pode mudar o seu próprio perfil nem se desativar.');
-  const modulos: string[] | null = Array.isArray(d.modulos) ? d.modulos.map(String).filter((m: string) => PERFIS[perfil].max.includes(m)) : null;
+  let modulos: string[] | null = Array.isArray(d.modulos) ? d.modulos.map(String).filter((m: string) => PERFIS[perfil].max.includes(m)) : null;
+  // setores (contador): as telas saem dos setores marcados; o ajuste fino por tela continua valendo dentro deles
+  const setores: string[] = perfil === 'contador' && Array.isArray(d.setores) ? d.setores.map(String).filter((x: string) => SETORES[x]) : [];
+  if (setores.length) {
+    const doSetor = new Set(setores.flatMap((x) => SETORES[x].modulos));
+    modulos = (modulos && modulos.length ? modulos : PERFIS[perfil].max).filter((m) => doSetor.has(m));
+    if (!modulos.length) modulos = ['clientes'];   // só RH por enquanto: vê a lista, telas de RH entram depois
+  }
+  // carteira (contador): clientes escolhidos pelo gestor, sempre dentro das contabilidades do login
+  let carteira: string[] = [];
+  if (perfil === 'contador' && Array.isArray(d.clientes) && d.clientes.length) {
+    const us0 = await todas<any>(() => db.from('unidades').select('contabilidade, cliente'));
+    const valido: Record<string, string> = {}; us0.forEach((x) => (valido[chaveCli(x.contabilidade, x.cliente)] = x.contabilidade + '|' + x.cliente));
+    const cn = new Set(contabs.map((c) => normal(c)));
+    d.clientes.forEach((x: unknown) => { const [c, k] = String(x).split('|'); const v = valido[chaveCli(c, k)]; if (v && cn.has(normal(c)) && !carteira.includes(v)) carteira.push(v); });
+    if (!carteira.length) throw new Error('Nenhum dos clientes escolhidos é das contabilidades deste login.');
+  }
   if (nivel === 'contab' && modulos && modulos.includes('usuarios')) throw new Error('Só o administrador dá o acesso de administração de logins.');
   const row: Record<string, unknown> = { login, nome: String(d.nome || login).slice(0, 80), email: String(d.email || '').slice(0, 120) || null, perfil, contabs, empresa_contab: empC, empresa_cliente: empK,
-    modulos: modulos && modulos.length ? modulos : null, ativo: d.ativo !== false, obs: String(d.obs || '').slice(0, 300) || null, trocar_senha: !!d.trocar_senha };
+    modulos: modulos && modulos.length ? modulos : null, setores: setores.length ? setores : null, clientes: carteira.length ? carteira : null, ativo: d.ativo !== false, obs: String(d.obs || '').slice(0, 300) || null, trocar_senha: !!d.trocar_senha };
   const senha = String(d.senha || '');
   if (senha) { const f = senhaFraca(senha, login); if (f) throw new Error(f); row.senha_hash = await novoHash(senha); row.senha_em = new Date().toISOString(); row.trocar_senha = d.trocar_senha !== false; }
   else if (!antigo) throw new Error('Informe a senha do login novo.');
@@ -476,7 +504,7 @@ async function portalSalvarUsuario(token: unknown, d: any) {
     row.criado_por = s.login; row.criado_em = new Date().toISOString();
     erroDb((await db.from('usuarios').insert(row)).error);
   }
-  await logAcesso(s.login, 'admin_login', (antigo ? 'alterou ' : 'criou ') + login + ' · ' + perfil + (senha ? ' · senha nova' : '') + (row.ativo ? '' : ' · DESATIVADO'));
+  await logAcesso(s.login, 'admin_login', (antigo ? 'alterou ' : 'criou ') + login + ' · ' + perfil + (setores.length ? ' · setores: ' + setores.join(', ') : '') + (carteira.length ? ' · ' + carteira.length + ' cliente(s)' : '') + (senha ? ' · senha nova' : '') + (row.ativo ? '' : ' · DESATIVADO'));
   return await portalUsuarios(token);
 }
 async function portalExcluirUsuario(token: unknown, login: unknown) {
@@ -692,7 +720,7 @@ const REGRAS: Record<string, (s: Sessao, a: unknown[]) => void> = {
   portalCriarContabilidade: soAdmin, portalCriarCliente: soCpusis, portalSalvarRegime: soCpusis, portalUnificar: soAdmin,
   portalFinCarteira: (s) => exigir(s, 'bpo'), portalFinSalvarBpo: soCpusis,
 };
-const FIN = criarFin({ db, sessao, normal, podeVer, receptor, repassar } as any);
+const FIN = criarFin({ db, sessao, normal, podeVer, podeVerUnidade, receptor, repassar } as any);
 // as funções do BPO conferem a empresa; aqui confere o módulo
 function comModulo(fn: (...a: any[]) => Promise<unknown>) {
   return async (...a: any[]) => { const s = await sessao(a[0]); exigir(s, 'bpo'); return await fn(...a); };
