@@ -30,7 +30,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$VERSAO = '2.13'
+$VERSAO = '2.14'
 $BASE = $PSScriptRoot
 if (-not $Config) { $Config = Join-Path $BASE 'config.json' }
 $PASTA_LOG = Join-Path $BASE 'logs'
@@ -1336,6 +1336,25 @@ function Conferir-Horario {
   $st.em = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss'); Gravar-Json $arq $st
 }
 
+# 2.14: ESTRUTURA das tabelas fiscais do LC (produto, grupos de tributação, NCM, cClassTrib...) - só nomes e tipos de
+# colunas, lidos do information_schema; nenhum dado. Serve para a CPUSIS montar o script de ajuste fiscal dos produtos,
+# que é rodado à parte, por alguém da equipe, nunca por este agente. No máximo 1 vez por semana.
+function Enviar-EstruturaFiscal {
+  if ($SISTEMA -ne 'lc' -or -not ($DB -and $DB.exe)) { return }
+  $arq = Join-Path $BASE 'estrutura_fiscal.json'; $st = Ler-Json $arq
+  if ($st.em) { try { if (((Get-Date) - [datetime]::Parse($st.em)).TotalDays -lt 7) { return } } catch { } }
+  $b = ([string]$DB.banco).Replace("'", "")
+  $re = '(?i)produto|tribut|ncm|cest|cclass|cfop|icms|pis|cofins|ipi|natureza|unidade|grupo|origem|beneficio|fcp|monof'
+  $tabs = @{}
+  [void](Invoke-MySql "SELECT TABLE_NAME, IFNULL(TABLE_ROWS,0) FROM information_schema.TABLES WHERE TABLE_SCHEMA='$b' AND TABLE_TYPE='BASE TABLE'" { param($l) $c = $l -split "`t"; if ($c.Count -ge 2 -and $c[0] -match $re) { $tabs[$c[0]] = @{ nome = $c[0]; linhas = [int64]$c[1]; colunas = @() } } })
+  [void](Invoke-MySql "SELECT TABLE_NAME, COLUMN_NAME, COLUMN_TYPE, IFNULL(COLUMN_KEY,'') FROM information_schema.COLUMNS WHERE TABLE_SCHEMA='$b' ORDER BY TABLE_NAME, ORDINAL_POSITION" {
+    param($l) $c = $l -split "`t"; if ($c.Count -ge 3 -and $tabs.ContainsKey($c[0])) { $tabs[$c[0]].colunas += ($c[1] + ' ' + $c[2] + $(if ($c.Count -ge 4 -and $c[3]) { ' ' + $c[3] } else { '' })) } })
+  $lista = @($tabs.Values | Sort-Object { $_.nome })
+  [void](Chamar-Receptor @{ acao = 'lcEstrutura'; tipo = 'fiscal'; contabilidade = $EMP0.contabilidade; cliente = $EMP0.cliente; maquina = $env:COMPUTERNAME; versao = $VERSAO; banco = $b; tabelas = $lista })
+  $st.em = (Get-Date).ToString('yyyy-MM-dd HH:mm:ss'); Gravar-Json $arq $st
+  Log ("fiscal: estrutura das tabelas fiscais enviada (" + $lista.Count + " tabelas, sem dados)")
+}
+
 # 2.10 (BPO): manda a ESTRUTURA do banco do LC (nomes de tabelas, colunas e quantidade de linhas - nenhum dado)
 # para a CPUSIS montar a leitura de contas a pagar/receber. Só em cliente com BPO ligado, no máximo 1 vez por semana.
 function Enviar-EstruturaFinanceiro {
@@ -1364,6 +1383,7 @@ function Rotina-Servidor {
   catch { Log ('servidor: portal sem as opções de backup ainda (' + $_.Exception.Message + ')'); return }
   if ($conf.horario) { Ajustar-Horario ([string]$conf.horario) }
   if ($conf.bpo -and $conf.bpo.ativo) { try { Enviar-EstruturaFinanceiro } catch { Log ('bpo: estrutura não enviada (' + $_.Exception.Message + ')') } }
+  try { Enviar-EstruturaFiscal } catch { Log ('fiscal: estrutura não enviada (' + $_.Exception.Message + ')') }
   $agora = Get-Date; $h = $agora.Hour
   # janela segura (sem movimento): 21:30 às 04:30. Há clientes que abrem às 05:00 e fecham às 21:00 (horário local do servidor).
   $minDia = $h * 60 + $agora.Minute

@@ -40,7 +40,7 @@ var CONFIG = {
   GUARDAR_DIAS: 10, GUARDAR_SEMANAS: 0, GUARDAR_MESES: 0   // no máximo 10 dias (um backup por dia; mais velhos que 10 dias são apagados)
 };
 
-var VERSAO = '1.35';
+var VERSAO = '1.36';
 var PASTA_PORTAL = '_PORTAL_DADOS';   // resumos fiscais (JSON) e versão do agente
 var MESES = ['JANEIRO','FEVEREIRO','MARCO','ABRIL','MAIO','JUNHO','JULHO','AGOSTO','SETEMBRO','OUTUBRO','NOVEMBRO','DEZEMBRO'];
 var MESES_TXT = ['JANEIRO','FEVEREIRO','MARÇO','ABRIL','MAIO','JUNHO','JULHO','AGOSTO','SETEMBRO','OUTUBRO','NOVEMBRO','DEZEMBRO'];
@@ -1432,7 +1432,7 @@ function horarioDe_(linha) { return horaValida_(linha[22]) || '00:00'; }
 function lcEstrutura_(req) {
   obrigatorios_(req, ['contabilidade', 'cliente']);
   var p = filha_(pastaPortal_('_estrutura_lc'), 'LC');
-  var nome = String(req.contabilidade) + ' - ' + String(req.cliente) + '.json';
+  var nome = String(req.contabilidade) + ' - ' + String(req.cliente) + (req.tipo ? ' - ' + String(req.tipo).replace(/[^a-z]/gi, '') : '') + '.json';
   var txt = JSON.stringify({ recebidoEm: new Date().toISOString(), maquina: req.maquina || '', versao: req.versao || '', banco: req.banco || '', tabelas: req.tabelas || [] });
   var it = p.getFilesByName(nome); if (it.hasNext()) it.next().setContent(txt); else p.createFile(nome, txt, 'application/json');
   return { ok: true };
